@@ -1,4 +1,4 @@
-// مصاريفي V3 | تحديث لمشروع Floosi-Mobile المرتبط مسبقاً.
+// مصاريفي V3.1 | تحديث لمشروع Floosi-Mobile المرتبط مسبقاً.
 // استبدل Code.gs كلّه في المشروع نفسه ثم شغّل setupV3 مرة واحدة.
 // لا تضع التوكن هنا. يحتفظ المشروع بإعداداته وجدوله وحسابه المرتبط.
 // وضع الرد السريع اختياري. راجع دليل التثبيت قبل تشغيل enableFast.
@@ -12,6 +12,7 @@ const HELP=['دز المبلغ بالدينار مثل ‎-5000 أو ‎+100000.
 '«إلغاء» يوقف الطلب المعلّق، و«تراجع» يلغي آخر حركة نقدية إذا ما عندك طلب.',
 '«رصيد» لكل المحافظ مع الترحيل. «السنة» لصافي السنة. «اليوم»، «الشهر»، «السنة»، «شهر 2026-12»، «سنة 2027».',
 '«آخر العمليات» يبيّن الأرقام للتعديل والحذف. «بحث بنزين» يبحث بمصاريف الشهر.',
+'«سرعة» يعرض وضع الاستقبال. «تحديث الرصيد» بعد أي تعديل يدوي في الجدول.',
 'ابدأ بزر المحافظ. «راتبي يوم 25» يحدد موعد الراتب. «وسائط» لشرح الفواتير والبصمات.'].join('\n');
 function props_(){return PropertiesService.getScriptProperties();}
 function locked_(fn){
@@ -77,10 +78,10 @@ function setupV3(){admin_();
     if(!extra) header_(book.insertSheet(EVENTS),EXTRA);
     SpreadsheetApp.flush();
     const now=new Date();
-    p.setProperties({version:'3',v3Since:c.v3Since||stamp_(now),wallet:c.wallet||'كاش',backups:c.backups||'on',installed:c.installed||stamp_(now),daily:c.daily||'on',mode:hook?'fast':'poll'});
+    p.setProperties({quick:'',version:'3',v3Since:c.v3Since||stamp_(now),wallet:c.wallet||'كاش',backups:c.backups||'on',installed:c.installed||stamp_(now),daily:c.daily||'on',mode:hook?'fast':'poll'});
     trigger_(!!hook);
     console.log('تم التحديث بتوقيت بغداد '+stamp_(now));
-    send_(c,'✅ مصاريفي V3 جاهز\n🕒 '+stamp_(now)+' بتوقيت بغداد\n'+HELP);
+    send_(c,'✅ مصاريفي V3.1 جاهز\n🕒 '+stamp_(now)+' بتوقيت بغداد\n'+HELP);
   });
 }
 function enableFast(){admin_();
@@ -91,11 +92,12 @@ function enableFast(){admin_();
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) throw Error('أضف رابط نشر هذا المشروع المنتهي بـ /exec إلى WEB_APP_URL.');
     const old=api_(c,'getWebhookInfo',{}).url;
     if(old && (!c.hookKey || !old.endsWith('?k='+c.hookKey))) throw Error('يوجد Webhook آخر.');
+    checkDeployment_(url);
     const key=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
     api_(c,'setWebhook',{url:url+'?k='+key,allowed_updates:['message'],max_connections:1,drop_pending_updates:false});
-    props_().setProperties({hookKey:key,mode:'fast'});
+    props_().setProperties({hookKey:key,mode:'fast',WEB_APP_URL:url});
     trigger_(true);
-    console.log('جرّب إرسال كلمة رصيد. إذا لم يرد شغّل usePolling.');
+    console.log('تم ضبط الاستقبال المباشر. أرسل «سرعة» للبوت. للرجوع شغّل usePolling.');
   });
 }
 function usePolling(){admin_();
@@ -109,6 +111,8 @@ function usePolling(){admin_();
   });
 }
 function doPost(e){
+  if(e && e.parameter && e.parameter.check && e.parameter.check===props_().getProperty('fastCheck'))
+    return HtmlService.createHtmlOutput('MasarefiFastReady');
   const key=e && e.parameter && e.parameter.k;
   if(!key || key!==props_().getProperty('hookKey')) return ContentService.createTextOutput('Denied');
   locked_(()=>{
@@ -144,10 +148,13 @@ function deliver_(c,u){
     }
     return;
   }
-  const stamp=stamp_(new Date(m.date*1000));
-  const db=open_(c);
-  const result=(m.photo||m.voice)?mediaRequest_(cur,m,stamp):respond_(db,cur,m,stamp);
-  SpreadsheetApp.flush();
+  const start=Date.now(),stamp=stamp_(new Date(m.date*1000));
+  let db, result=(m.photo||m.voice)?mediaRequest_(cur,m,stamp):quickReply_(cur,m,stamp,start);
+  if(!result){
+    db=cashDb_(cur,m,stamp)||open_(cur);
+    result=respond_(db,cur,m,stamp);
+    if(!db.saved && !db.quick) SpreadsheetApp.flush();
+  }
   const kb=keys_(p.getProperty('pending'));
   p.setProperties({recent:JSON.stringify([m.message_id].concat(recent.slice(0,99))),retry:String(m.message_id),reply:result.text.slice(0,1800)});
   send_(c,result.text,kb);
@@ -178,11 +185,13 @@ function write_(sheet,line,row,formats){
   sheet.getRange(line,1,1,row.length).setNumberFormats([formats]).setValues([row]);
 }
 function ledgerWrite_(db,index,row){
+  resetQuick_();
   write_(db.ledger,index+2,row,FMT);
   db.rows[index]=row;
 }
 function event_(db,stamp,mid,action,name,n,ref){
   const row=[stamp.slice(0,10),stamp.slice(11),action,name,n,ref||'',mid];
+  resetQuick_();
   write_(db.events,db.log.length+2,row,['@','@','@','@','#,##0','@','0']);
   db.log.push(row);
 }
@@ -247,7 +256,10 @@ function budget_(db,month){
 function budgetText_(db,month,before){
   const limit=budget_(db,month);
   if(!limit) return before===undefined?'حدد سقف الشهر مثل «ميزانية 600000». صفر يلغي الحد.':'';
-  const cost=totals_(db.rows,month).spent;
+  return budgetNote_(month,limit,totals_(db.rows,month).spent,before);
+}
+function budgetNote_(month,limit,cost,before){
+  if(!limit) return '';
   const level=[100,80,50].find(n=>cost*100>=limit*n && (before===undefined || before*100<limit*n));
   return (level?'⚠️ وصلت إلى '+level+'% من الميزانية أو أكثر.\n':'')+
     '🎯 '+month+' · الحد '+money_(limit)+'\n'+(cost>limit?'التجاوز ':'المتبقي ')+money_(Math.abs(limit-cost));
@@ -265,7 +277,7 @@ function respond_(db,c,m,stamp){
   const day=stamp.slice(0,10), month=day.slice(0,7), year=day.slice(0,4);
   const pending=c.pending?JSON.parse(c.pending):null;
   let match;
-  if(db.rows.some(r=>[r[3],r[4],r[7]].some(id=>String(id)===String(mid))) || db.log.some(r=>r[6]===mid)){
+  if(!db.quick && (db.rows.some(r=>[r[3],r[4],r[7]].some(id=>String(id)===String(mid))) || db.log.some(r=>r[6]===mid))){
     if(pending && db.rows.some(r=>String(r[3])===String(mid))) p.setProperty('pending','');
     return message_('هالطلب مسجّل سابقاً. راجع آخر العمليات.');
   }
@@ -329,12 +341,7 @@ function respond_(db,c,m,stamp){
   }
   const d=pending?pending.day:day, time=pending?(pending.time||''):stamp.slice(11);
   const row=cashRow_(entry,d+' '+time,mid);
-  const period=d.slice(0,7), before=totals_(db.rows,period).spent;
-  ledgerWrite_(db,db.rows.length,row);
-  SpreadsheetApp.flush();
-  if(pending) p.setProperty('pending','');
-  const budget=entry.amount<0?budgetText_(db,period,before):'';
-  return message_((entry.amount>0?'🟢 إيداع':'🔴 صرف')+' · '+rowText_(row)+'\nرصيد المحافظ '+money_(wallets_(db,c).total)+'\nصافي '+d.slice(0,4)+'  '+money_(totals_(db.rows,d.slice(0,4)).net)+(budget?'\n'+budget:''));
+  return saveCash_(db,c,row);
 }
 function search_(db,term,period){
   const found=db.rows.filter(r=>!r[4] && r[1]<0 && String(r[0]).startsWith(period) &&
@@ -494,7 +501,10 @@ function wallets_(db,c){
   return {w,total,openings};
 }
 function balance_(db,c){
-  const {w,total}=wallets_(db,c);
+  return formatBalance_(wallets_(db,c),c);
+}
+function formatBalance_(view,c){
+  const {w,total}=view;
   return ['💰 رصيدك مع الترحيل',...W.map(k=>k+'  '+(k==='دولار'?w[k]+' $':money_(w[k]))),
     'المجموع '+money_(total), c.fx?'الدولار '+money_(Number(c.fx)):'للدولار اكتب «سعر 1500» حسب السعر عندك.',
     'المحفظة الحالية '+(c.wallet||'كاش')].join('\n');
@@ -555,7 +565,7 @@ function v3_(db,c,s,raw,stamp,mid){
   if((m=/^سعر ([\d,]+)$/.exec(s))){
     const r=number_(m[1]);
     if(!r || r>100000) return message_('اكتب سعر دولار واحد بالدينار.');
-    p.setProperty('fx',String(r));return message_('الدولار '+money_(r)+'، يبقى سعر الحركات القديمة محفوظ.');
+    p.setProperties({fx:String(r),quick:''});return message_('الدولار '+money_(r)+'، يبقى سعر الحركات القديمة محفوظ.');
   }
   if((m=/^محفظة (كاش|كي كارد|زين كاش)$/.exec(s))){
     p.setProperty('wallet',m[1]);return message_('الحركات بالدينار من الآن على '+m[1]+'. للدولار أضف $ بعد الرقم.');
@@ -719,6 +729,7 @@ function accept_(db,c,x,s,stamp,mid){
   const sheet=db.ledger, start=db.rows.length+2, month=x.stamp.slice(0,7);
   const before=totals_(db.rows,month).spent;
   if(sheet.getMaxRows()<start+rows.length-1) sheet.insertRowsAfter(sheet.getMaxRows(),500);
+  resetQuick_();
   sheet.getRange(start,1,rows.length,13).setNumberFormats(rows.map(()=>FMT)).setValues(rows);
   SpreadsheetApp.flush();
   db.rows.push(...rows);
@@ -780,6 +791,115 @@ function dashboard_(db,c,stamp){
 }
 function render_(model){
   return PAGE.replace('__MODEL__',()=>JSON.stringify(model).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026'));
+}
+
+// Summary only. No transaction reasons or full history in this short-lived snapshot.
+function resetQuick_(){props_().setProperty('quick','');}
+function snapshot_(db,c,month){
+  const view=wallets_(db,c);
+  const maxId=db.rows.reduce((n,r)=>Math.max(n,Number(String(r[3]).split('-')[0])||0,Number(r[4])||0,Number(r[7])||0),0);
+  return {book:c.book,month,until:Date.now()+900000,rows:db.rows.length,fx:c.fx||'',
+    maxId:db.log.reduce((n,r)=>Math.max(n,Number(r[6])||0),maxId),view,
+    net:totals_(db.rows,month.slice(0,4)).net,spent:totals_(db.rows,month).spent,
+    cap:budget_(db,month)};
+}
+function cached_(c,month){
+  if(!c.quick) return null;
+  try{
+    const q=JSON.parse(c.quick);
+    if(q.book===c.book && q.month===month && q.until>Date.now() && q.fx===(c.fx||'')) return q;
+  }catch(e){}
+  return null;
+}
+function quickReply_(c,m,stamp,start){
+  if(!m.text) return null;
+  const raw=normalize_(m.text),s=plain_(raw),pending=c.pending?JSON.parse(c.pending):null;
+  if(s==='سرعة'||s==='السرعة'||s==='/ping'){
+    const delay=Math.max(0,Math.round((start-m.date*1000)/1000));
+    return message_('⚡ '+(c.mode==='fast'?'استقبال مباشر عبر Webhook':'فحص دوري كل دقيقة تقريباً')+
+      '\nالوقت التقريبي من إرسال الرسالة لبدء المعالجة '+delay+' ثانية. ما يشمل توصيل الرد.');
+  }
+  if(['/start','/help','مساعدة','القائمة'].includes(s)) return message_(HELP+(pending?'\n'+ask_(pending):''));
+  if(['إلغاء','الغاء','إلغاء العملية','/cancel'].includes(s)||(pending&&s==='تراجع')){
+    props_().setProperty('pending','');
+    return message_(pending?'ألغيت الطلب. الرصيد ما تغيّر.':'ما عندك مبلغ معلّق.');
+  }
+  if(s==='تحديث الرصيد') {
+    resetQuick_();
+    const db=open_(c);
+    const q=snapshot_(db,c,stamp.slice(0,7));
+    props_().setProperty('quick',JSON.stringify(q));
+    return message_(balance_(db,c));
+  }
+  if(['رصيد','رصيدي','/balance'].includes(s)){
+    const q=cached_(c,stamp.slice(0,7));
+    if(q) return message_(formatBalance_(q.view,c));
+    const db=open_(c);
+    props_().setProperty('quick',JSON.stringify(snapshot_(db,c,stamp.slice(0,7))));
+    return message_(balance_(db,c));
+  }
+  if(raw.length>220 || pending && pending.stage) return null;
+  if(!pending && /^[+-]/.test(raw)){
+    const entry=parseCash_(raw,c);
+    if(entry && !entry.note){
+      const request={id:m.message_id,...entry,day:stamp.slice(0,10),time:stamp.slice(11)};
+      props_().setProperty('pending',JSON.stringify(request));
+      return message_(ask_(request));
+    }
+  }
+  return null;
+}
+function saveCash_(db,c,row){
+  const month=row[0].slice(0,7),n=row[1],q=db.quick||snapshot_(db,c,month);
+  if(db.quick) write_(db.ledger,q.rows+2,row,FMT);
+  else ledgerWrite_(db,db.rows.length,row);
+  SpreadsheetApp.flush();
+  db.saved=true;
+  const before=q.spent;
+  q.rows++; q.maxId=Math.max(q.maxId,Number(row[3]));
+  q.net+=n;
+  if(n<0) q.spent-=n;
+  const usd=row[9]==='USD';
+  q.view.w[row[8]]+=usd?row[10]:n;
+  q.view.total+=usd?row[10]*Number(c.fx):n;
+  props_().setProperties({pending:'',quick:JSON.stringify(q)});
+  const budget=n<0?budgetNote_(month,q.cap,q.spent,before):'';
+  return message_((n>0?'🟢 إيداع':'🔴 صرف')+' · '+rowText_(row)+'\nرصيد المحافظ '+money_(q.view.total)+'\nصافي '+month.slice(0,4)+'  '+money_(q.net)+(budget?'\n'+budget:''));
+}
+function cashDb_(c,m,stamp){
+  // Only an ordinary signed payment with its reason can use the append shortcut.
+  const pending=c.pending?JSON.parse(c.pending):null;
+  if(!m.text || pending && pending.stage) return null;
+  if(!pending && !/^[+-]/.test(normalize_(m.text))) return null;
+  const q=cached_(c,(pending?pending.day:stamp).slice(0,7));
+  if(!q||m.message_id<=q.maxId) return null;
+  const ledger=SpreadsheetApp.openById(c.book).getSheetByName(BOOK);
+  if(!ledger || ledger.getLastRow()!==q.rows+1) return null;
+  let full;
+  function all(){if(!full) full=open_(c);return full;}
+  return {quick:q,ledger,get rows(){return all().rows;},get log(){return all().log;},get events(){return all().events;}};
+
+}
+
+// Verify a public POST reaches this exact project before switching Telegram.
+function checkDeployment_(url){
+  const nonce=Utilities.getUuid().replace(/-/g,'');
+  const p=props_();
+  p.setProperty('fastCheck',nonce);
+  let ok=false;
+  try{
+    const r=UrlFetchApp.fetch(url+'?check='+nonce,{method:'post',contentType:'application/json',
+      payload:'{}',muteHttpExceptions:true,followRedirects:false});
+    ok=r.getResponseCode()===200 && r.getContentText().includes('MasarefiFastReady');
+  }catch(e){}finally{p.setProperty('fastCheck','');}
+  if(!ok) throw Error('فحص رابط النشر ما نجح. تأكد من New version وAnyone ومن رابط /exec في WEB_APP_URL. ما تغيّر وضع الاستقبال.');
+}
+function checkSpeed(){admin_();
+  const c=config_(), info=api_(c,'getWebhookInfo',{});
+  const direct=!!(info.url && c.hookKey && info.url.endsWith('?k='+c.hookKey) && c.mode==='fast');
+  console.log(direct?'الاستقبال المباشر مضبوط. أرسل سرعة للبوت للتأكد.':'الاستقبال المباشر غير مفعّل لهذا الإصدار.');
+  console.log('رسائل تنتظر التسليم '+Number(info.pending_update_count||0));
+  if(info.last_error_date) console.log('آخر خطأ في التسليم بتوقيت بغداد '+stamp_(new Date(info.last_error_date*1000)));
 }
 
 const PAGE="<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"referrer\" content=\"no-referrer\"><title>مصاريفي</title>\n<style>\n*{box-sizing:border-box}body{margin:0;--ink:#18392f;--sub:#64746f;--paper:white;--bg:#f1f5f1;--line:#e4ece6;--mint:#147d62;--neg:#b3452c;font:15px/1.6 Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}\nbody.dark{--ink:#f3f9f5;--sub:#abc1b9;--paper:#172f2b;--bg:#10221e;--line:#28453c;--mint:#72e4bc;--neg:#ffad97;color-scheme:dark}\nmain{max-width:980px;margin:auto;padding:18px}\nnav,.row,.pair,header div,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px}\nnav{margin:0 0 16px}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}h2{font-size:17px}small,p{color:var(--sub);font-size:13px}\nbutton,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:8px 12px;cursor:pointer;min-width:0}button:hover,button.active{background:var(--mint);color:var(--paper)}\nheader{border-radius:25px;background:radial-gradient(ellipse at 0 0,#267562,transparent 55%),#073e36;color:white;padding:24px 26px;margin-bottom:14px}header p{color:#d4ebe2}\nheader strong{font-size:clamp(27px,6vw,45px);line-height:1.55}header small{color:#c2ef99;font-size:16px}\nheader div{padding-top:14px;margin-top:14px;border-top:1px solid #ffffff36;flex-wrap:wrap}header b{display:block;font-size:16px}header span{font-size:13px;color:#b9ded3}header b{color:white}\n.grid{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin-bottom:14px}\nsection{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:18px;min-width:0}\n.tools{margin:18px 0 10px;flex-wrap:wrap}#month{margin-inline-start:auto}\n.pair>div{flex:1}.pair strong{font-size:clamp(16px,3vw,23px);display:block}\n.inc{color:var(--mint)}.cost{color:var(--neg)}\n.row{padding:10px 0;border-top:1px solid var(--line)}.row>span{flex:1;overflow-wrap:anywhere}.row b{white-space:nowrap}#records small{display:block}#records i{font-style:normal;font-size:12px;background:var(--bg);padding:4px 8px;border-radius:8px}\ntrack{background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px}track i{display:block;background:var(--mint);height:100%;border-radius:8px}\n#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px;margin-top:12px}#days button{border-radius:10px;border:none;padding:6px 0;background:var(--bg)}\n#days button.spent{background:color-mix(in srgb,var(--neg) 18%,var(--paper));color:var(--neg);font-weight:bold}\n#days button:disabled{opacity:.4;cursor:default}#days button.active{background:var(--ink);color:var(--paper)}\n#bars{display:flex;align-items:end;gap:8px;height:112px;margin:10px 0}#bars button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0;border:none;background:none;height:100%;font-size:11px;color:var(--sub)}\n#bars em{background:#78bdaa;border-radius:6px 6px 3px 3px;width:100%;min-height:3px}#bars .active em{background:var(--mint)}\n#bars span{margin:auto auto 0}#bars small{font-size:11px;margin:4px auto 0}\n#filter{width:100%;cursor:text;margin:12px 0}#more{display:block;margin:8px auto 0}#more[hidden]{display:none}footer{text-align:center;color:var(--sub);font-size:12px;margin:16px 0}\n#cats button{display:block;width:100%;text-align:inherit;border:0;padding:0;background:transparent;color:inherit;margin:5px 0}#cats button.active{color:var(--mint);font-weight:bold}\n#cats .row{border:0;padding:0}section h2{margin-bottom:6px}\n@media(max-width:690px){main{padding:12px}.grid{grid-template-columns:1fr;gap:10px}section{padding:15px}header{padding:18px}nav small{font-size:11px}header div{gap:10px}header span,header b{font-size:13px}#days button{padding:9px 0}#records i{display:none}.tools{gap:6px}button,select{padding:7px 10px}}\n</style></head>\n<body><main>\n<nav><div><h1>مصاريفي</h1><small id=\"now\"></small></div><button id=\"night\" type=\"button\">الوضع الليلي</button></nav>\n<header><p>إجمالي المحافظ مع الترحيل</p><strong id=\"total\"></strong> <small>د.ع</small><p id=\"daily\"></p><div id=\"wallets\"></div></header>\n<div class=\"tools\"><h2>حركة الشهر</h2><select id=\"month\" aria-label=\"اختيار الشهر\"></select><button id=\"reset\">عرض الكل</button></div>\n<div class=\"grid\">\n<section><div class=\"pair\"><div><p>الإيداعات</p><strong class=\"inc\" id=\"income\"></strong></div><div><p>المصاريف</p><strong class=\"cost\" id=\"spent\"></strong></div></div><div id=\"bars\"></div><p id=\"net\"></p></section>\n<section><h2>الصرف حسب التصنيف</h2><p>اضغط على التصنيف لتصفية السجل</p><div id=\"cats\"></div></section>\n<section><h2>تقويم الصرف</h2><p>الأيام الملوّنة بيها مصاريف. اختر يوماً لعرض حركاته.</p><div id=\"days\"></div></section>\n<section><h2>الميزانية والتوفير</h2><div id=\"progress\"></div></section></div>\n<section><div class=\"tools\" style=\"margin:0\"><h2 id=\"heading\">العمليات</h2><select id=\"account\" aria-label=\"تصفية المحفظة\"><option value=\"\">كل المحافظ</option></select></div>\n<input id=\"filter\" type=\"search\" placeholder=\"بحث بالسبب أو التصنيف\" aria-label=\"البحث بالسبب أو التصنيف\"><p id=\"hits\"></p><div id=\"records\"></div><button id=\"more\">عرض المزيد</button></section>\n<footer>المبالغ بالدينار العراقي إلا إذا مذكور الدولار. افتح لوحة جديدة لتحديث الأرقام.</footer>\n</main>\n<script>\nconst D=__MODEL__, $=id=>document.getElementById(id),num=x=>Number(x).toLocaleString('en-US'),el=(tag,t,cls)=>{let a=document.createElement(tag);if(t!==undefined)a.textContent=t;if(cls)a.className=cls;return a};\nconst today=D.stamp.slice(0,10),current=today.slice(0,7),rows=D.rows.reverse().sort((a,b)=>(b[0]+b[1]).localeCompare(a[0]+a[1]));\nlet day='',cat='',limit=10;\nconst sum=rr=>rr.reduce((a,r)=>a+r[2],0), spend=rr=>-sum(rr.filter(r=>r[2]<0))||0;\nfunction changeMonth(m,n){let [y,i]=m.split('-').map(Number);return new Date(Date.UTC(y,i-1+n,1)).toISOString().slice(0,7)}\nconst months=new Set([current,...rows.map(r=>r[0].slice(0,7))]);\nfunction selectMonth(m){months.add(m);$('month').replaceChildren(...[...months].sort().reverse().map(x=>new Option(x,x)));$('month').value=m;clearFilters()}\n$('now').textContent=D.stamp+' · بغداد';$('total').textContent=num(D.balances.total);$('daily').textContent='المقترح اليومي حتى الراتب '+num(D.daily)+' د.ع';\nfor(let [k,v] of Object.entries(D.balances.w)){let box=el('span',k);box.append(el('b',num(v)+(k==='دولار'?' $':'')));$('wallets').append(box);$('account').add(new Option(k,k))}\nfunction night(on){document.body.classList.toggle('dark',on);$('night').textContent=on?'الوضع النهاري':'الوضع الليلي'}\nnight(matchMedia('(prefers-color-scheme: dark)').matches);$('night').onclick=()=>night(!document.body.classList.contains('dark'));\nfunction track(n){let bar=el('trackx');bar.style.cssText='background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px';let fill=el('i');fill.style.cssText='display:block;background:var(--mint);height:100%;border-radius:8px;width:'+Math.max(0,Math.min(n,100))+'%';bar.append(fill);return bar}\nfunction pair(name,value){let a=el('div',undefined,'row');a.append(el('span',name),el('b',value));return a}\nfunction draw(){\n const m=$('month').value, rr=rows.filter(r=>r[0].startsWith(m)), cost=spend(rr);\n $('income').textContent=num(sum(rr)+cost);$('spent').textContent=num(cost);$('net').textContent='الصافي '+num(sum(rr))+' د.ع · قارن المصاريف بالضغط على الأشهر';\n const vals=Array.from({length:6},(_,i)=>changeMonth(m,i-5)).map(x=>[x,spend(rows.filter(r=>r[0].startsWith(x)))]),max=Math.max(1,...vals.map(x=>x[1]));\n $('bars').replaceChildren();for(const [x,n] of vals){const b=el('button',undefined,x===m?'active':'');b.title=x+' · '+num(n);b.setAttribute('aria-label',b.title);let bar=el('em');bar.style.height=75*n/max+'%';b.append(bar,el('small',x.slice(5)));b.onclick=()=>selectMonth(x);$('bars').append(b)}\n const groups={};for(const r of rr)if(r[2]<0) groups[r[4]]=(groups[r[4]]||0)-r[2];\n $('cats').replaceChildren();if(!cost)$('cats').append(el('p','ماكو مصاريف مسجّلة.'));\n for(const [k,v] of Object.entries(groups).sort((a,b)=>b[1]-a[1])){let b=el('button',undefined,k===cat?'active':'');b.append(pair(k,num(v)+' · '+Math.round(100*v/cost)+'%'),track(100*v/cost));b.onclick=()=>{cat=cat===k?'':k;limit=10;draw()};$('cats').append(b)}\n const first=new Date(m+'-01T00:00:00Z'),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();\n $('days').replaceChildren(...'سبت أحد إثن ثلا أرب خمي جمع'.split(' ').map(x=>el('small',x)));\n for(let j=0;j<(first.getUTCDay()+1)%7;j++)$('days').append(el('span'));\n for(let j=1;j<=last;j++){const key=m+'-'+String(j).padStart(2,'0'),n=spend(rr.filter(r=>r[0]===key)),b=el('button',j,(n?'spent ':'')+(day===key?'active':''));b.title=key+' · '+num(n);b.disabled=key>today;b.onclick=()=>{day=day===key?'':key;limit=10;draw()};$('days').append(b)}\n const a=$('progress');a.replaceChildren();\n if(m===current&&D.limit)a.append(pair('سقف الشهر',num(D.limit)),track(cost*100/D.limit),el('p','المتبقي '+num(D.limit-cost)));\n else a.append(el('p',m===current?'حدّد سقف الشهر بإرسال «ميزانية 600000».':'السقف متاح للشهر الحالي.'));\n if(D.goal){const g=D.goal;a.append(pair(g.name,Math.floor(g.saved*100/g.amount)+'%'),track(g.saved*100/g.amount),el('p',num(g.saved)+' من '+num(g.amount)))}else a.append(el('p','حدّد هدف ادخار من محادثة البوت.'));\n records();\n}\nfunction records(){\n const q=$('filter').value.trim(),w=$('account').value;\n const rr=rows.filter(r=>r[0].startsWith(day||$('month').value)&&(!w||r[5]===w)&&(!cat||r[4]===cat)&&(r[3]+' '+r[4]).includes(q));\n $('heading').textContent='العمليات '+(day||'')+' '+cat;\n $('hits').textContent=rr.length+' حركة · الصافي '+num(sum(rr))+' د.ع';\n $('records').replaceChildren();for(const [d,h,n,t,c,w] of rr.slice(0,limit)){let line=pair(t,(n>0?'+':'')+num(n));line.firstChild.append(el('small',d+' '+h+' · '+w));line.lastChild.className=n>0?'inc':'cost';line.lastChild.dir='ltr';line.insertBefore(el('i',c),line.lastChild);$('records').append(line)}\n $('more').hidden=rr.length<=limit;\n}\nfunction clearFilters(){day=cat='';limit=10;$('account').value='';$('filter').value='';draw()}\n$('more').onclick=()=>{limit+=10;records()};$('reset').onclick=clearFilters;$('month').onchange=clearFilters;$('account').onchange=$('filter').oninput=()=>{limit=10;records()};selectMonth(current);\n</script></body></html>\n";
