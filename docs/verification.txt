@@ -1,0 +1,63 @@
+Python 3.12.14 · Node v24.22.3
+PASS Floosi-2027.zip integrity
+PASS Floosi.pyz integrity
+PASS Masarefi-3.2.zip integrity
+PASS Masarefi-4.zip integrity
+PASS Masarefi-5.zip integrity
+PASS Masarefi-Fast.zip integrity
+PASS Masarefi-V2.zip integrity
+PASS Masarefi-V3.zip integrity
+RUN  Floosi Python · 14 tests
+PASS Floosi Python · 14 tests
+RUN  Floosi PYZ · same 14 tests
+PASS Floosi PYZ · same 14 tests
+RUN  Floosi Google
+PASS Floosi Google
+RUN  Floosi Mobile
+PASS Floosi Mobile
+RUN  Floosi-Google syntax
+PASS Floosi-Google syntax
+RUN  Floosi-Mobile syntax
+PASS Floosi-Mobile syntax
+RUN  Masarefi-V2 syntax
+PASS Masarefi-V2 syntax
+RUN  Masarefi-V3 syntax
+PASS Masarefi-V3 syntax
+RUN  Masarefi-Fast syntax
+PASS Masarefi-Fast syntax
+RUN  Masarefi-3.2 syntax
+PASS Masarefi-3.2 syntax
+RUN  Masarefi-4 syntax
+PASS Masarefi-4 syntax
+RUN  Masarefi-5 syntax
+PASS Masarefi-5 syntax
+RUN  Masarefi-V2 simulation
+PASS Masarefi-V2 simulation
+RUN  Masarefi-V3 simulation
+PASS Masarefi-V3 simulation
+RUN  Masarefi-Fast simulation
+PASS Masarefi-Fast simulation
+RUN  Masarefi-3.2 simulation
+PASS Masarefi-3.2 simulation
+RUN  Masarefi-4 simulation
+PASS Masarefi-4 simulation
+RUN  Masarefi-5 simulation
+PASS Masarefi-5 simulation
+
+Python 3.12.14 · Node v24.22.3
+RUN  work32 browser checks
+PASS work32 browser checks
+RUN  workbuttons browser checks
+PASS workbuttons browser checks
+RUN  v4 browser checks
+PASS v4 browser checks
+RUN  v5 browser checks
+PASS v5 browser checks
+
+PASS byte-for-byte rebuild Masarefi-V3.txt
+PASS byte-for-byte rebuild Masarefi-Fast.txt
+PASS byte-for-byte rebuild Masarefi-3.2.txt
+PASS byte-for-byte rebuild Masarefi-4.txt
+PASS byte-for-byte rebuild Masarefi-4-demo.html
+PASS byte-for-byte rebuild Masarefi-5.txt
+PASS byte-for-byte rebuild Masarefi-5-demo.html

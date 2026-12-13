@@ -1,0 +1,9 @@
+# Preserve the exact bytes of released files on all platforms.
+archive/** -text
+apps-script/Code.gs -text
+*.gs linguist-language=JavaScript
+*.md text eol=lf
+*.png binary
+*.pdf binary
+*.pyz binary
+*.zip binary
