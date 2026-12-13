@@ -1,0 +1,15 @@
+[Unit]
+Description=Floosi private Telegram expense tracker
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/floosi
+ExecStart=/usr/bin/python3 %h/floosi/floosi.py
+Restart=on-failure
+RestartSec=20
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
