@@ -1,20 +1,58 @@
-// فلوسي | انسخ الملف كله إلى Apps Script من داخل جدول Google خاص وفارغ.
-// احفظ الكود ثم حدّث صفحة الجدول. من قائمة «فلوسي» اختر «ربط البوت».
-// ضع توكن BotFather في النافذة داخل جدولك الخاص فقط.
-// دز أمر الربط كامل للبوت خلال ١٠ دقائق، وانتظر رد التأكيد.
+// فلوسي | إعداد من الهاتف. افتح https://script.google.com في وضع سطح المكتب.
+// أنشئ مشروعاً خاصاً والصق الملف كاملاً بدل المحتوى الافتراضي واحفظه.
+// من ترس إعدادات المشروع أضف خاصية نص برمجي اسمها BOT_TOKEN وقيمتها توكن BotFather.
+// ارجع للمحرر واختر setupMobile واضغط تشغيل، وراجع أذونات حسابك.
+// افتح رابط تليغرام من سجل التنفيذ واضغط Start خلال عشر دقائق، بعدها انتظر التأكيد.
+// لإصدار رابط جديد شغّل setupMobile من نفس المشروع. لا تشارك المشروع أو الرابط أو التوكن.
+// ينشئ جدولاً جديداً بأول مرة فقط. لا ينقل السجلات من نسخة سابقة.
 // لا تشغّل نفس التوكن بأي برنامج ثاني. لا تحتاج نشر أو Web App.
 // التحقق من الرسائل كل دقيقة تقريباً، ضمن حدود Google Apps Script.
 // دز -5000 أو +100000، وبعد السؤال دز السبب. «إلغاء» يلغي الطلب المعلّق.
 // إذا كتبت السبب ويه المبلغ، راح يتسجل فوراً. تاريخ العملية هو تاريخ إرسال المبلغ.
 // اكتب «رصيد» أو «الشهر» أو «اليوم» أو «تراجع».
 // لا تحذف الصفوف أو ترتبها يدوياً. استخدم تراجع لإلغاء آخر قيد.
-// إذا أردت التوقف اختر «إيقاف المتابعة». تبقى البيانات محفوظة بالجدول.
+// إذا أردت التوقف شغّل الدالة stopFloosi. تبقى البيانات محفوظة بالجدول.
 const BOOK = 'سجل فلوسي';
 const HEAD = ['تاريخ بغداد','الحركة بالدينار','الوصف','رقم الرسالة','رقم رسالة التراجع'];
 const HELP = 'للمصروف دز ‎-5000 وللدخل ‎+5000. راح أسألك عن السبب. جاوبني أو اكتب «إلغاء». تگدر أيضاً تكتب ‎-5000 غداء برسالة وحدة.\nاكتب رصيد، اليوم، الشهر، سنة 2027 أو تراجع.';
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu('فلوسي').addItem('ربط البوت','setup')
-    .addItem('إيقاف المتابعة','stopFloosi').addToUi();
+function setupMobile() {
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(5000)) throw Error('انتظر شوي وجرّب مرة ثانية.');
+  try {
+    const p=prefs_();
+    const token=(p.getProperty('BOT_TOKEN')||'').trim();
+    if(!/^\d+:[\w-]{20,}$/.test(token)) throw Error('تأكد من إضافة BOT_TOKEN إلى خصائص النص البرمجي.');
+    const me=telegram_(token,'getMe',{});
+    if(p.getProperty('bot') && p.getProperty('bot')!==String(me.id)) throw Error('هذا المشروع مربوط ببوت مختلف.');
+    if(telegram_(token,'getWebhookInfo',{}).url) throw Error('البوت مربوط بخدمة ثانية. استخدم بوت جديد.');
+    let book;
+    if(p.getProperty('book')) {
+      book=SpreadsheetApp.openById(p.getProperty('book'));
+      const sheet=book.getSheetByName(BOOK);
+      if(!sheet || sheet.getRange(1,1,1,5).getValues()[0].join('|')!==HEAD.join('|'))
+        throw Error('تأكد من اسم ورقة السجل وعناوينها.');
+    } else {
+      book=SpreadsheetApp.create('فلوسي | سجل المصاريف والإيداعات');
+      book.setSpreadsheetTimeZone('Asia/Baghdad');
+      const sheet=book.getSheets()[0];
+      sheet.setName(BOOK);
+      sheet.setRightToLeft(true).setFrozenRows(1);
+      sheet.getRange(1,1,1,5).setValues([HEAD]).setBackground('#08473b').setFontColor('#ffffff').setFontWeight('bold');
+      sheet.setColumnWidths(1,5,155);
+      SpreadsheetApp.flush();
+    }
+    const owner=p.getProperty('owner');
+    const code=owner?'':Utilities.getUuid().replace(/-/g,'').slice(0,16);
+    p.setProperties({book:book.getId(),bot:String(me.id),BOT_TOKEN:token,code:code,expires:String(Date.now()+600000)});
+    stopFloosi();
+    ScriptApp.newTrigger('pollFloosi').timeBased().everyMinutes(1).create();
+    if(!owner) {
+      console.log('https://t.me/'+me.username+'?start='+code);
+      console.log('أو دز هذا الأمر للبوت بالخاص خلال ١٠ دقائق');
+      console.log('/start '+code);
+    } else console.log('تم تشغيل المتابعة للحساب المرتبط.');
+    console.log(book.getUrl());
+  } finally {lock.releaseLock();}
 }
 function prefs_() {return PropertiesService.getScriptProperties();}
 function stopFloosi() {
@@ -32,33 +70,6 @@ function telegram_(token, method, args) {
   } catch(e) {throw Error('تعذّر الاتصال بتليغرام.');}
   if (!data.ok) throw Error('تليغرام رفض الطلب '+method+' ('+data.error_code+'). تأكد من التوكن وعدم تشغيل نسخة ثانية.');
   return data.result;
-}
-function setup() {
-  const ui=SpreadsheetApp.getUi(), book=SpreadsheetApp.getActiveSpreadsheet(), p=prefs_();
-  const input=ui.prompt('فلوسي','أدخل توكن BotFather في جدولك الخاص',ui.ButtonSet.OK_CANCEL);
-  if(input.getSelectedButton()!==ui.Button.OK) return;
-  const token=input.getResponseText().trim();
-  if(!/^\d+:[\w-]{20,}$/.test(token)) throw Error('تأكد من التوكن.');
-  const me=telegram_(token,'getMe',{});
-  if(p.getProperty('bot') && p.getProperty('bot')!==String(me.id)) throw Error('هذا الجدول مربوط ببوت مختلف.');
-  if(telegram_(token,'getWebhookInfo',{}).url) throw Error('البوت مربوط بخدمة ثانية. استخدم بوت جديد.');
-  let sheet=book.getSheetByName(BOOK);
-  if(!sheet) {
-    sheet=book.insertSheet(BOOK);
-    sheet.setRightToLeft(true).setFrozenRows(1);
-    sheet.getRange(1,1,1,5).setValues([HEAD]).setBackground('#08473b').setFontColor('#ffffff').setFontWeight('bold');
-    sheet.setColumnWidths(1,5,155);
-  } else if(sheet.getRange(1,1,1,5).getValues()[0].join('|')!==HEAD.join('|') || !p.getProperty('bot')) {
-    throw Error('استخدم جدولاً جديداً أو تحقق من عناوين السجل.');
-  }
-  const code=Utilities.getUuid().replace(/-/g,'').slice(0,16);
-  const owner=p.getProperty('owner');
-  p.setProperties({book:book.getId(),bot:String(me.id),token:token,code:owner?'':code,
-                   expires:String(Date.now()+600000)});
-  stopFloosi();
-  ScriptApp.newTrigger('pollFloosi').timeBased().everyMinutes(1).create();
-  ui.alert(owner?'تم تشغيل المتابعة للحساب المرتبط.':
-    'افتح @'+me.username+' بالخاص ودز الأمر كامل خلال ١٠ دقائق. انتظر الرد قبل تسجيل المصاريف.\n\n/start '+code);
 }
 function normalize_(text) {
   return text.replace(/[٠-٩]/g,x=>String(x.charCodeAt(0)-1632))
@@ -156,10 +167,10 @@ function pollFloosi() {
   if(!lock.tryLock(500)) return;
   try {
     const p=prefs_(), config=p.getProperties();
-    if(!config.token) return;
+    if(!config.BOT_TOKEN || !config.bot || !config.BOT_TOKEN.startsWith(config.bot+':')) return;
     const opts={timeout:0,limit:20,allowed_updates:['message']};
     if(config.offset && Date.now()-Number(config.seen)<6*86400000) opts.offset=Number(config.offset);
-    const updates=telegram_(config.token,'getUpdates',opts);
+    const updates=telegram_(config.BOT_TOKEN,'getUpdates',opts);
     let sheet;
     for(const update of updates) {
       const m=update.message;
@@ -177,7 +188,7 @@ function pollFloosi() {
             const day=Utilities.formatDate(new Date(m.date*1000),'Asia/Baghdad','yyyy-MM-dd');
             reply=record_(sheet,m,day);
           }
-          telegram_(config.token,'sendMessage',{chat_id:m.chat.id,text:reply});
+          telegram_(config.BOT_TOKEN,'sendMessage',{chat_id:m.chat.id,text:reply});
         }
       }
       p.setProperties({offset:String(update.update_id+1),seen:String(Date.now())});
