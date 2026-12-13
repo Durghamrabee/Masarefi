@@ -1,0 +1,31 @@
+@page{size:640px 1008px;margin:0}
+*{box-sizing:border-box}body{margin:0;color:#163931;font:17px/1.62 "Noto Sans Arabic",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+section{height:1008px;position:relative;padding:27px 35px 24px;break-after:page;background:#fff}
+section:last-child{break-after:auto}
+nav,nav div,footer,a{display:flex;align-items:center;justify-content:space-between}
+nav{padding-bottom:12px;border-bottom:1px solid #bed1c9}
+nav div{gap:10px;font:700 19px "Noto Kufi Arabic"}nav span,footer{font-size:14px;color:#42675e}
+h1,h2,p{margin:0}h1{font:700 29px/1.6 "Noto Kufi Arabic";margin:16px 0 3px;color:#103f37}
+.intro{color:#425e59;font-size:17px;line-height:1.66}
+h2{font-size:18px;line-height:1.6;color:#16725b;margin:15px 0 3px;font-weight:bold}
+.row{display:grid;grid-template-columns:34% 1fr;gap:15px;align-items:center;border-top:1px solid #d6e2dd;padding:8px 0;font-size:16.2px;line-height:1.58}
+.cmd{color:#104d42;font-size:16.6px;font-weight:700}
+bdi{font-family:"DejaVu Sans";font-size:.94em}bdi.en{font-family:"DejaVu Sans Mono";font-size:16px}
+.aside{margin-top:16px;border-radius:11px;background:#edf6ef;padding:12px 17px;font-size:15.7px;line-height:1.65;color:#244940;border-right:4px solid #22745c}
+.aside b{display:block;font-size:17px;color:#125340}
+footer{position:absolute;bottom:21px;right:35px;left:35px;gap:14px}
+footer i{height:1px;background:#cadbd5;flex:1}a{text-decoration:none;color:#165d50}footer bdi{font-weight:bold}
+.quick{display:grid;grid-template-columns:1fr 1fr;color:white;background:#103f37;border-radius:18px;padding:18px 0;margin:20px 0 17px}
+.quick div{text-align:center}.quick div+div{border-right:1px solid #58867a}.quick bdi{font-weight:bold;font-size:25px;color:#f9c5a7}.quick div+div bdi{color:#c6ef9f}.quick b{font-size:18px;margin-right:6px}.quick small{display:block;font-size:15px;color:#edf5ed}
+.toc a{gap:18px;font-size:17.5px;font-weight:600;border-bottom:1px solid #dbebe4;padding:6px 3px}.toc a bdi{font-weight:normal;color:#488275;font-size:15px}.toc span{margin-right:auto;color:#54917b;font:18px "DejaVu Sans"}.s1 h1{font-size:33px}.s1 footer a{display:none}
+.s5 .aside{border-color:#cb8d37;background:#fff5e4}.s13 .row{grid-template-columns:31% 1fr}
+bdi{white-space:nowrap}
+.s10 .row,.s11 .row,.s14 .row{padding:5px 0}
+.s7 .row{padding:13px 0}
+.s2 .row,.s13 .row{padding:10px 0}
+.toc a{padding:7px 3px}
+.s9 .cmd{font-size:16px}
+.toc a{padding:4px 3px}
+.s3 .row,.s4 .row{padding:5px 0;grid-template-columns:35% 1fr}
+.s3 .cmd,.s4 .cmd{font-size:16px}
+.s7 .row{padding:9px 0}

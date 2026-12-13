@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>مصاريفي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;--ink:#18392f;--sub:#64746f;--paper:white;--bg:#f1f5f1;--line:#e4ece6;--mint:#147d62;--neg:#b3452c;font:15px/1.6 Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+body.dark{--ink:#f3f9f5;--sub:#abc1b9;--paper:#172f2b;--bg:#10221e;--line:#28453c;--mint:#72e4bc;--neg:#ffad97;color-scheme:dark}
+main{max-width:980px;margin:auto;padding:18px}
+nav,.row,.pair,header div,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{margin:0 0 16px}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}h2{font-size:17px}small,p{color:var(--sub);font-size:13px}
+button,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:8px 12px;cursor:pointer;min-width:0}button:hover,button.active{background:var(--mint);color:var(--paper)}
+header{border-radius:25px;background:radial-gradient(ellipse at 0 0,#267562,transparent 55%),#073e36;color:white;padding:24px 26px;margin-bottom:14px}header p{color:#d4ebe2}
+header strong{font-size:clamp(27px,6vw,45px);line-height:1.55}header small{color:#c2ef99;font-size:16px}
+header div{padding-top:14px;margin-top:14px;border-top:1px solid #ffffff36;flex-wrap:wrap}header b{display:block;font-size:16px}header span{font-size:13px;color:#b9ded3}header b{color:white}
+.grid{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin-bottom:14px}
+section{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:18px;min-width:0}
+.tools{margin:18px 0 10px;flex-wrap:wrap}#month{margin-inline-start:auto}
+.pair>div{flex:1}.pair strong{font-size:clamp(16px,3vw,23px);display:block}
+.inc{color:var(--mint)}.cost{color:var(--neg)}
+.row{padding:10px 0;border-top:1px solid var(--line)}.row>span{flex:1;overflow-wrap:anywhere}.row b{white-space:nowrap}#records small{display:block}#records i{font-style:normal;font-size:12px;background:var(--bg);padding:4px 8px;border-radius:8px}
+track{background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px}track i{display:block;background:var(--mint);height:100%;border-radius:8px}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px;margin-top:12px}#days button{border-radius:10px;border:none;padding:6px 0;background:var(--bg)}
+#days button.spent{background:color-mix(in srgb,var(--neg) 18%,var(--paper));color:var(--neg);font-weight:bold}
+#days button:disabled{opacity:.4;cursor:default}#days button.active{background:var(--ink);color:var(--paper)}
+#bars{display:flex;align-items:end;gap:8px;height:112px;margin:10px 0}#bars button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0;border:none;background:none;height:100%;font-size:11px;color:var(--sub)}
+#bars em{background:#78bdaa;border-radius:6px 6px 3px 3px;width:100%;min-height:3px}#bars .active em{background:var(--mint)}
+#bars span{margin:auto auto 0}#bars small{font-size:11px;margin:4px auto 0}
+#filter{width:100%;cursor:text;margin:12px 0}#more{display:block;margin:8px auto 0}#more[hidden]{display:none}footer{text-align:center;color:var(--sub);font-size:12px;margin:16px 0}
+#cats button{display:block;width:100%;text-align:inherit;border:0;padding:0;background:transparent;color:inherit;margin:5px 0}#cats button.active{color:var(--mint);font-weight:bold}
+#cats .row{border:0;padding:0}section h2{margin-bottom:6px}
+@media(max-width:690px){main{padding:12px}.grid{grid-template-columns:1fr;gap:10px}section{padding:15px}header{padding:18px}nav small{font-size:11px}header div{gap:10px}header span,header b{font-size:13px}#days button{padding:9px 0}#records i{display:none}.tools{gap:6px}button,select{padding:7px 10px}}
+.jobs{margin-top:14px}.jobs small{display:block}summary{padding:7px 0;color:var(--mint);font-weight:bold;cursor:pointer}</style></head>
+<body><main>
+<nav><div><h1>مصاريفي</h1><small id="now"></small></div><button id="night" type="button">الوضع الليلي</button></nav>
+<header><p>إجمالي المحافظ مع الترحيل</p><strong id="total"></strong> <small>د.ع</small><p id="daily"></p><div id="wallets"></div></header>
+<section class="jobs"><h2>شغلي من البداية</h2><div id="jobTotals"></div><div id="jobs"></div><div id="openFees"></div></section>
+<div class="tools"><h2>حركة الشهر</h2><select id="month" aria-label="اختيار الشهر"></select><button id="reset">عرض الكل</button></div>
+<div class="grid">
+<section><div class="pair"><div><p>الإيداعات</p><strong class="inc" id="income"></strong></div><div><p>المصاريف</p><strong class="cost" id="spent"></strong></div></div><div id="bars"></div><p id="net"></p></section>
+<section><h2>الصرف حسب التصنيف</h2><p>اضغط على التصنيف لتصفية السجل</p><div id="cats"></div></section>
+<section><h2>تقويم الصرف</h2><p>الأيام الملوّنة بيها مصاريف. اختر يوماً لعرض حركاته.</p><div id="days"></div></section>
+<section><h2>الميزانية والتوفير</h2><div id="progress"></div></section></div>
+<section><div class="tools" style="margin:0"><h2 id="heading">العمليات</h2><select id="account" aria-label="تصفية المحفظة"><option value="">كل المحافظ</option></select></div>
+<input id="filter" type="search" placeholder="بحث بالسبب أو التصنيف" aria-label="البحث بالسبب أو التصنيف"><p id="hits"></p><div id="records"></div><button id="more">عرض المزيد</button></section>
+<footer>المبالغ بالدينار العراقي إلا إذا مذكور الدولار. افتح لوحة جديدة لتحديث الأرقام.</footer>
+</main>
+<script>
+const D={"stamp":"2026-12-13 14:30:00","rows":[["2026-12-01","12:30:00",150000,"تصميم / محل علي","إيداع","كاش"],["2026-12-02","12:30:00",-25000,"تصميم / محل علي","تكاليف الشغل","كاش"],["2026-12-03","12:30:00",75000,"صيانة / مكتب النور","إيداع","كاش"],["2026-12-04","12:30:00",-6000,"غداء","طعام","كاش"],["2026-12-09","12:30:00",50000,"برمجة","إيداع","كاش"],["2026-12-11","12:30:00",-7000,"بنزين","بنزين","كاش"]],"balances":{"w":{"كاش":237000,"كي كارد":0,"زين كاش":0,"دولار":0},"total":237000,"openings":{}},"limit":0,"runway":{"label":"رصيدك يكفي تقريباً 81 يوم","start":"2026-12-01","days":13,"balance":237000,"spent":38000,"left":81,"avg":2923},"work":[{"name":"تصميم","income":150000,"cost":25000,"net":125000},{"name":"صيانة","income":75000,"cost":0,"net":75000},{"name":"برمجة","income":50000,"cost":0,"net":50000}],"fees":[{"id":"99","day":"2026-12-11","name":"برمجة / متجر","total":30000,"paid":0,"closed":false,"left":30000}],"avgs":{"start":"2026-12-01","days":13,"months":1,"daily":21154,"monthly":275000,"income":275000},"goal":null}, $=id=>document.getElementById(id),num=x=>Number(x).toLocaleString('en-US'),el=(tag,t,cls)=>{let a=document.createElement(tag);if(t!==undefined)a.textContent=t;if(cls)a.className=cls;return a};
+const today=D.stamp.slice(0,10),current=today.slice(0,7),rows=D.rows.reverse().sort((a,b)=>(b[0]+b[1]).localeCompare(a[0]+a[1]));
+let day='',cat='',limit=10;
+const sum=rr=>rr.reduce((a,r)=>a+r[2],0), spend=rr=>-sum(rr.filter(r=>r[2]<0))||0;
+function changeMonth(m,n){let [y,i]=m.split('-').map(Number);return new Date(Date.UTC(y,i-1+n,1)).toISOString().slice(0,7)}
+const months=new Set([current,...rows.map(r=>r[0].slice(0,7))]);
+function selectMonth(m){months.add(m);$('month').replaceChildren(...[...months].sort().reverse().map(x=>new Option(x,x)));$('month').value=m;clearFilters()}
+$('now').textContent=D.stamp+' · بغداد · مثال افتراضي';$('total').textContent=num(D.balances.total);$('daily').textContent=D.runway.label+' · متوسط الصرف '+num(D.runway.avg)+' د.ع باليوم';
+for(let [k,v] of Object.entries(D.balances.w)){let box=el('span',k);box.append(el('b',num(v)+(k==='دولار'?' $':'')));$('wallets').append(box);$('account').add(new Option(k,k))}
+function night(on){document.body.classList.toggle('dark',on);$('night').textContent=on?'الوضع النهاري':'الوضع الليلي'}
+night(matchMedia('(prefers-color-scheme: dark)').matches);$('night').onclick=()=>night(!document.body.classList.contains('dark'));
+function track(n){let bar=el('trackx');bar.style.cssText='background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px';let fill=el('i');fill.style.cssText='display:block;background:var(--mint);height:100%;border-radius:8px;width:'+Math.max(0,Math.min(n,100))+'%';bar.append(fill);return bar}
+function pair(name,value){let a=el('div',undefined,'row');a.append(el('span',name),el('b',value));return a}
+const jobList=$('jobs'), jobTotals=$('jobTotals'), feeBox=$('openFees');
+jobTotals.append(pair('متوسط الدخل اليومي',num(D.avgs.daily)),pair('متوسط الدخل الشهري',num(D.avgs.monthly)));
+const detail=el('details');detail.append(el('summary','صافي الشغل حسب النوع'));
+for(const j of D.work){const r=pair(j.name,num(j.net));r.firstChild.append(el('small','دخل '+num(j.income)+' · كلفة '+num(j.cost)));detail.append(r)}
+if(D.work.length)jobList.append(detail);else jobList.append(el('small','سجّل أول أجر حتى تظهر الأرباح.'));
+let feeDetail=el('details');feeDetail.append(el('summary','أجور بانتظار القبض · '+num(D.fees.reduce((x,f)=>x+f.left,0))));
+for(const f of D.fees)feeDetail.append(pair('#'+f.id+' · '+f.name,num(f.left)));
+feeBox.append(feeDetail);
+function draw(){
+ const m=$('month').value, rr=rows.filter(r=>r[0].startsWith(m)), cost=spend(rr);
+ $('income').textContent=num(sum(rr)+cost);$('spent').textContent=num(cost);$('net').textContent='الصافي '+num(sum(rr))+' د.ع · قارن المصاريف بالضغط على الأشهر';
+ const vals=Array.from({length:6},(_,i)=>changeMonth(m,i-5)).map(x=>[x,spend(rows.filter(r=>r[0].startsWith(x)))]),max=Math.max(1,...vals.map(x=>x[1]));
+ $('bars').replaceChildren();for(const [x,n] of vals){const b=el('button',undefined,x===m?'active':'');b.title=x+' · '+num(n);b.setAttribute('aria-label',b.title);let bar=el('em');bar.style.height=75*n/max+'%';b.append(bar,el('small',x.slice(5)));b.onclick=()=>selectMonth(x);$('bars').append(b)}
+ const groups={};for(const r of rr)if(r[2]<0) groups[r[4]]=(groups[r[4]]||0)-r[2];
+ $('cats').replaceChildren();if(!cost)$('cats').append(el('p','ماكو مصاريف مسجّلة.'));
+ for(const [k,v] of Object.entries(groups).sort((a,b)=>b[1]-a[1])){let b=el('button',undefined,k===cat?'active':'');b.append(pair(k,num(v)+' · '+Math.round(100*v/cost)+'%'),track(100*v/cost));b.onclick=()=>{cat=cat===k?'':k;limit=10;draw()};$('cats').append(b)}
+ const first=new Date(m+'-01T00:00:00Z'),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+ $('days').replaceChildren(...'سبت أحد إثن ثلا أرب خمي جمع'.split(' ').map(x=>el('small',x)));
+ for(let j=0;j<(first.getUTCDay()+1)%7;j++)$('days').append(el('span'));
+ for(let j=1;j<=last;j++){const key=m+'-'+String(j).padStart(2,'0'),n=spend(rr.filter(r=>r[0]===key)),b=el('button',j,(n?'spent ':'')+(day===key?'active':''));b.title=key+' · '+num(n);b.disabled=key>today;b.onclick=()=>{day=day===key?'':key;limit=10;draw()};$('days').append(b)}
+ const a=$('progress');a.replaceChildren();
+ if(m===current&&D.limit)a.append(pair('سقف الشهر',num(D.limit)),track(cost*100/D.limit),el('p','المتبقي '+num(D.limit-cost)));
+ else a.append(el('p',m===current?'حدّد سقف الشهر بإرسال «ميزانية 600000».':'السقف متاح للشهر الحالي.'));
+ if(D.goal){const g=D.goal;a.append(pair(g.name,Math.floor(g.saved*100/g.amount)+'%'),track(g.saved*100/g.amount),el('p',num(g.saved)+' من '+num(g.amount)))}else a.append(el('p','حدّد هدف ادخار من محادثة البوت.'));
+ records();
+}
+function records(){
+ const q=$('filter').value.trim(),w=$('account').value;
+ const rr=rows.filter(r=>r[0].startsWith(day||$('month').value)&&(!w||r[5]===w)&&(!cat||r[4]===cat)&&(r[3]+' '+r[4]).includes(q));
+ $('heading').textContent='العمليات '+(day||'')+' '+cat;
+ $('hits').textContent=rr.length+' حركة · الصافي '+num(sum(rr))+' د.ع';
+ $('records').replaceChildren();for(const [d,h,n,t,c,w] of rr.slice(0,limit)){let line=pair(t,(n>0?'+':'')+num(n));line.firstChild.append(el('small',d+' '+h+' · '+w));line.lastChild.className=n>0?'inc':'cost';line.lastChild.dir='ltr';line.insertBefore(el('i',c),line.lastChild);$('records').append(line)}
+ $('more').hidden=rr.length<=limit;
+}
+function clearFilters(){day=cat='';limit=10;$('account').value='';$('filter').value='';draw()}
+$('more').onclick=()=>{limit+=10;records()};$('reset').onclick=clearFilters;$('month').onchange=clearFilters;$('account').onchange=$('filter').oninput=()=>{limit=10;records()};selectMonth(current);
+</script></body></html>
