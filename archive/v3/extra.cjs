@@ -1,0 +1,57 @@
+const db=()=>ctx.open_(state), balances=()=>ctx.wallets_(db(),state);
+now='2027-01-01T12:00:00Z';
+assert.equal(balances().total,90700);
+assert.match(msg('مطابقة كاش 500000'),/500,000/);
+assert.equal(balances().total,500000);
+msg('افتتاحي كي كارد 200000');msg('افتتاحي كي كارد 200000');
+assert.equal(balances().total,700000);
+msg('تحويل 200000 من كاش إلى زين كاش');assert.equal(balances().w['كاش'],300000);
+assert.equal(balances().total,700000);
+msg('تحويل 400000 من كاش الى زين كاش');assert.equal(balances().w['كاش'],300000);
+assert.equal(ctx.totals_(db().rows,'2027').spent,0);
+msg('محفظة كي كارد');msg('-٥٠٠٠');msg('🍔 طعام');assert.equal(balances().w['كي كارد'],195000);
+msg('سعر 1500');msg('+100$ هدية');assert.equal(balances().total,845000);
+msg('سعر 1400');assert.equal(balances().total,835000);
+assert.equal(ctx.totals_(db().rows,'2027').income,151000);
+msg('راتبي يوم 16');msg('التزام انترنت 35000 1');
+assert.equal(ctx.safe_(db(),state,'2027-01-01').daily,53333);
+assert.match(msg('دفع انترنت'),/راجع/);assert.equal(balances().total,835000);
+assert.match(msg('تأكيد'),/الحفظ/);assert.equal(balances().total,800000);
+assert.match(msg('دفع انترنت'),/مدفوع/);
+assert.equal(ctx.safe_(db(),state,'2027-01-01').reserved,0);
+assert.equal(ctx.when_('2028-02',31),'2028-02-29');
+assert.equal(ctx.when_('2027-02',31),'2027-02-28');
+assert.match(msg('التحليل'),/أيام/);assert.match(msg('النسخ'),/نسخة/);
+assert.match(msg('نسخة الآن'),/example.test/);
+assert.match(ctx.pdfHtml_(db(),'2027'),/40,000/);
+const parsed=ctx.parseAI_({items:[{amount:-3000,currency:'IQD',reason:'تكسي'},{amount:-2000,currency:'IQD',reason:'غداء'}]},state,true);
+assert.throws(()=>ctx.parseAI_({items:[{amount:2,currency:'USD',reason:'جهاز'}]},state,true));
+assert.throws(()=>ctx.parseAI_({items:[{amount:-5000,currency:'IQD',reason:'=cmd'}]},state,false));
+state.GEMINI_MODEL='test';state.GEMINI_API_KEY='test';
+let reads=0;
+ctx.extract_=()=>{reads++;return parsed};
+const media=update('');media.message.voice={file_id:'test',duration:20};
+ctx.deliver_(state,media);assert.equal(reads,0);msg('تحليل الملف');assert.equal(reads,1);assert.equal(balances().total,800000);
+msg('تأكيد');assert.equal(balances().total,795000);
+const last=ledger.data.at(-1)[3];msg('حذف '+last);assert.equal(balances().total,797000);
+msg('استرجاع '+last);assert.equal(balances().total,795000);
+msg('لوحة التحكم');
+const key=state.ticket;assert.equal(key.length,64);
+ctx.HtmlService.createHtmlOutput=text=>({text,addMetaTag(){return this},setTitle(){return this}});
+assert.equal(typeof ctx.doGet({parameter:{view:'X'.repeat(64)}}),'string');
+const out=ctx.doGet({parameter:{view:key}});assert.ok(out.text.includes('795000'));
+assert.equal(typeof ctx.doGet({parameter:{view:key}}),'string');
+msg('لوحة التحكم');state.ticketUntil='0';assert.equal(typeof ctx.doGet({parameter:{view:state.ticket}}),'string');
+const demo={stamp:'2026-12-13 13:45:00',balances:{total:965000,w:{'كاش':265000,'كي كارد':450000,'زين كاش':100000,'دولار':100}},daily:42500,limit:650000,goal:{name:'لابتوب',saved:900000,amount:3000000},rows:[]};
+const cats=['طعام','بنزين','ملابس','فواتير','نقل'],notes=['غداء','وقود السيارة','جاكيت','اشتراك الإنترنت','تكسي'];
+for(let n=0;n<6;n++){
+ const m=ctx.shift_('2026-12',-n);
+ demo.rows.push([m+'-01','09:00:00',950000,'راتب','إيداع','كي كارد']);
+ for(let j=1;j<=(n===0?13:24);j++){
+  if(j%4===0)continue;
+  const k=j%5;demo.rows.push([m+'-'+String(j).padStart(2,'0'),'11:30:00',-(3000+(j+3*n)*1350),notes[k],cats[k],j%2?'كاش':'زين كاش']);
+ }
+}
+if(process.env.DEMO)fs.writeFileSync(__dirname+'/Masarefi-Demo.html',ctx.render_(demo).replace(' · بغداد',' · بغداد · مثال افتراضي'));
+assert.ok(!ctx.render_({a:'</script><b>unsafe'}).includes('</script><b>unsafe'));
+console.log('V3 simulations passed');
