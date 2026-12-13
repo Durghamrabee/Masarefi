@@ -1,0 +1,127 @@
+<!doctype html>
+<html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>مصاريفي | تجربة الأزرار</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e5ede9;color:#152e2a;font:16px/1.6 Tahoma,Arial,sans-serif;--green:#054e43;--muted:#59716b;--red:#ae3331}button{font:inherit;cursor:pointer;color:inherit;border:none;padding:10px;border-radius:15px;background:#eaf2ee;font-weight:600;min-height:46px;touch-action:manipulation}button:active{transform:scale(.98)}button:focus-visible{outline:3px solid #d39b2d}button:disabled{opacity:.4;cursor:default}button:hover{filter:brightness(.97)}
+.shell{margin:auto;max-width:475px;min-height:100dvh;background:#f6f9f7;position:relative;padding:16px 16px 106px}header,.line,.item,.logo,nav,nav button,.icon,.brand{display:flex;align-items:center}header,.line,.item,nav{justify-content:space-between;gap:6px}.brand{gap:10px;font-size:23px;font-weight:bold}.logo{background:var(--green);border-radius:14px;width:42px;height:42px;justify-content:center}header button,.link{background:none;font-size:14px;color:var(--green);padding:7px}.link{font-weight:600}svg{width:22px;height:22px;vertical-align:middle;flex-shrink:0}.logo svg{width:32px;height:32px}
+small,.muted{font-size:13px;font-weight:400;color:var(--muted);display:block}h2,h3,p{margin:0}h2{font-size:20px}h3{font-size:17px}h2 span{font-size:14px}p{font-size:15px}.note{text-align:center;font-size:13px;background:#fcf1d5;color:#725318;margin:14px 0;border-radius:10px;padding:6px}.hero{background:var(--green);border-radius:24px;color:white;padding:20px;position:relative;overflow:hidden}.hero small{color:#c6e7de}.hero .num{font-size:34px;font-weight:bold;line-height:1.35;margin:4px 0 14px}.num span{font-size:17px;color:#ffda82}.hero .line{border-top:1px solid #ffffff3b;padding-top:12px}.hero .line>div{width:50%}.hero .line>div+div{border-right:1px solid #ffffff3b;padding-right:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.grid button{display:flex;align-items:center;justify-content:center;gap:7px}.grid button svg{width:19px}.primary,.income{background:var(--green);color:white}.danger,.expense{background:#fee6df;color:var(--red)}.danger{background:var(--red);color:white}.actions button{padding:13px}.section{margin-top:18px;margin-bottom:9px}.card{background:white;border:1px solid #e2ebe7;border-radius:20px;overflow:hidden}.item{width:100%;text-align:right;background:white;border-radius:0;padding:14px 12px;gap:9px;font-size:15px}.item+.item{border-top:1px solid #edf1ef}.info{flex:1;min-width:0;overflow-wrap:anywhere}.pos{color:#047355}.neg{color:var(--red)}.icon{border-radius:14px;justify-content:center;background:#e1f5ea;min-width:38px;height:38px}.icon.neg{background:#fff0ea}.item>svg{width:16px;color:#73918a}.tag{font-size:12px;color:var(--muted)}.amt{white-space:nowrap;font-size:15px}.empty{padding:25px;text-align:center;color:var(--muted)}nav{position:fixed;bottom:0;right:50%;transform:translateX(50%);background:white;border-top:1px solid #dfeae5;width:min(475px,100%);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:2}nav button{background:transparent;flex-direction:column;font-size:13px;flex:1;padding:8px 4px;color:var(--muted);gap:3px}nav .on,.selected{color:var(--green);background:#dbefe7}dialog{border:none;border-radius:25px 25px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));margin:auto auto 0;background:#fff;color:inherit;max-width:475px;width:100%;max-height:94dvh;box-shadow:0 -15px 50px #1233}dialog::backdrop{background:#051f1cca}dialog .line:first-child{margin-bottom:12px}.close{padding:5px;min-height:36px;width:36px;border-radius:50%}.box{padding:14px 16px;border-radius:16px;background:#f0f6f3;margin:12px 0}.big{font-size:26px;font-weight:bold}.wide{width:100%;margin-top:12px}.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;direction:ltr}.keypad button{font-size:21px;padding:7px;background:#f0f5f2}.chips{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.chips button{flex:1;font-size:14px;padding:6px;white-space:nowrap;background:#f0f4f1;min-height:38px}.chips .selected{color:white;background:var(--green)}.center{text-align:center}.chips .add{color:var(--green);background:#e4f5ec}.quiet{font-size:13px;color:var(--muted);margin-top:13px}.notice{font-size:14px;color:#6f541b;background:#fff3d9;padding:12px;border-radius:12px;margin-bottom:10px}.row{margin:9px 0}.number{font-variant-numeric:tabular-nums;direction:ltr;display:inline-block}.dues{font-size:14px;color:var(--green);line-height:1.7;display:block}.keypad button:last-child{color:var(--red)}.chart{margin-top:7px;border-radius:8px;height:8px;background:#e7efeb;overflow:hidden}.chart div{height:100%;background:#107c66;border-radius:8px}.stat{padding:13px 16px}.stat+.stat{border-top:1px solid #edf1ef}
+@media(min-width:540px){.shell{box-shadow:0 0 35px #00542a12}dialog{border-radius:25px;margin:auto}}
+@media(max-width:355px){.shell{padding-left:10px;padding-right:10px}.item{font-size:14px;padding:12px 8px;gap:6px}.amt{font-size:14px}.hero{padding:16px}}
+</style>
+<div class="shell"><header><div class="brand"><div class="logo"><svg viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-width="4"><path stroke="white" d="M9 12h14M16 5v14"/><path stroke="#ffda82" d="M9 25h14"/></svg></div>مصاريفي</div><button id="reset">إعادة التجربة ↺</button></header>
+<div class="note">معاينة تجريبية · ما تأثر على رصيدك الحقيقي</div>
+<main></main><nav></nav></div><dialog aria-labelledby="title"></dialog>
+<script>
+const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog');
+const paths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',list:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',work:'M3 7h18v13H3zM8 7V4h8v3M3 11l9 3 9-3M12 12v4',pie:'M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z',plus:'M5 12h14M12 5v14',minus:'M5 12h14',left:'m14 6-6 6 6 6',out:'M5 19 19 5M6 5h13v13',in:'M19 5 5 19M18 19H5V6',close:'M6 6l12 12M6 18 18 6',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',edit:'m4 16 12-12 4 4-12 12-5 1zM14 6l4 4',back:'M9 5l-7 7 7 7h13V5zM12 9l6 6M12 15l6-6'};
+const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="'+paths[n]+'"/></svg>';
+const money=n=>'<bdi class="number">'+Math.abs(n).toLocaleString('en-US')+'</bdi> د.ع';
+const sum=(list,fn)=>list.reduce((s,r)=>s+fn(r),0);
+let rows,fees,page,filter,wallet;
+const active=()=>rows.filter(a=>!a.deleted), total=()=>sum(active(),r=>r.n);
+const left=f=>f.n-sum(active().filter(r=>r.fee===f.id),r=>r.n);
+const id=r=>String(r.id).padStart(3,'0');
+const signed=n=>'<span class="amt '+(n>0?'pos':'neg')+'"><bdi dir="ltr">'+(n>0?'+':'−')+Math.abs(n).toLocaleString('en-US')+'</bdi> د.ع</span>';
+function button(label,action,cls=''){return '<button class="'+cls+'" onclick="'+action+'">'+label+'</button>'}
+function reset(){
+ rows=[[150000,'تصميم / محل علي','كاش','09:10'],[-25000,'تكلفة تصميم / محل علي','كاش','09:25'],[-5000,'غداء','كاش','12:40'],[80000,'برمجة / متجر','زين كاش','14:15'],[-10000,'بنزين','كاش','16:00']].map(([n,name,w,time],i)=>({id:i+1,n,name,w,time}));
+ fees=[{id:1,name:'صيانة / مكتب النور',n:75000},{id:2,name:'تصميم / مطعم',n:50000}];filter=0;go(0)
+}
+function go(i){modal.close();page=i;render();window.scrollTo(0,0)}
+function pop(title,content){
+ modal.innerHTML='<div class="line"><h2 id="title">'+title+'</h2>'+button(icon('close'),'modal.close()','close')+'</div>'+content;
+ modal.querySelector('.close').ariaLabel='إغلاق';
+ if(!modal.open)modal.showModal();modal.scrollTop=0
+}
+const section=(s,link='')=>'<div class="line section"><h2>'+s+'</h2>'+link+'</div>';
+const box=html=>'<div class="box">'+html+'</div>';
+const card=html=>'<div class="card">'+(html||'<div class="empty">ماكو عمليات هنا</div>')+'</div>';
+const grid=html=>'<div class="grid">'+html+'</div>';
+const tabs=(list,fn,chosen)=>'<div class="chips">'+list.map((x,i)=>button(x,fn+'('+i+')',i===chosen?'selected':'')).join('')+'</div>';
+const confirmBtn=(label,action)=>button(label,action,'wide primary');
+function item(r){return button('<span class="icon '+(r.n>0?'pos':'neg')+'">'+icon(r.n>0?'in':'out')+'</span><span class="info">'+r.name+'<small>'+id(r)+' · اليوم <bdi>'+r.time+'</bdi> · '+r.w+'</small></span>'+signed(r.n)+icon('left'),'details('+r.id+')','item')}
+const list=rs=>card(rs.slice().reverse().map(item).join(''));
+function render(){
+ const all=active(),income=sum(all,r=>Math.max(0,r.n)),spent=income-total();
+ $('nav').innerHTML=['الرئيسية','العمليات','المستحقات','التقارير'].map((label,i)=>button(icon(['home','list','work','pie'][i])+label,'selectPage('+i+')',i===page?'on':'')).join('');
+ if(page===0){
+ main.innerHTML='<div class="hero"><small>رصيد كل المحافظ</small><div class="num"><bdi>'+total().toLocaleString('en-US')+'</bdi> <span>د.ع</span></div><div class="line"><div><small>دخل اليوم</small><b>'+money(income)+'</b></div><div><small>صرف اليوم</small><b>'+money(spent)+'</b></div></div></div><div class="grid actions">'+button(icon('minus')+'صرف','start(-1)','expense')+button(icon('plus')+'إيداع','start(1)','income')+'</div>'+section('آخر العمليات',button('عرض الكل '+icon('left'),'selectPage(1)','link'))+list(all.slice(-4))+'<p class="quiet center">اضغط على أي عملية حتى تعدّلها أو تحذفها.</p>';
+ }else if(page===1){
+ main.innerHTML=section('العمليات')+tabs(['الكل','صرف','إيداع','المحذوفة'],'showFilter',filter)+list(filter===3?rows.filter(r=>r.deleted):all.filter(r=>filter===0||(filter===1?r.n<0:r.n>0)))+'<p class="quiet">الأرقام ثابتة حتى بعد الحذف. تگدر تسترجع العملية من المحذوفة بنفس رقمها.</p>';
+ }else if(page===2){
+ main.innerHTML=section('المستحقات')+box('<small>باقي إلك</small><div class="big">'+money(sum(fees,left))+'</div>')+card(fees.map(f=>button('<span class="info">'+f.name+'<small>الأجر '+money(f.n)+'</small></span><span class="dues">'+(left(f)?money(left(f)):'مقبوض بالكامل')+'</span>'+icon('left'),'feeInfo('+f.id+')','item')).join(''))+'<p class="quiet">اضغط على الشغل حتى تسجّل قبض جزء من الأجر أو كله. الرصيد يزيد بالمبلغ المقبوض فقط.</p>';
+ }else{
+ let wallets=['كاش','زين كاش','كي كارد'].map(w=>'<div class="line stat"><b>'+w+'</b>'+moneyVal(sum(all.filter(a=>a.w===w),a=>a.n))+'</div>').join('');
+ let cats={};all.filter(a=>a.n<0).forEach(r=>cats[r.name]=(cats[r.name]||0)-r.n);
+ main.innerHTML=section('تقرير اليوم')+box('<div class="line">دخل '+signed(income)+'</div><div class="line">صرف '+money(spent)+'</div>')+section('وين صرفت؟')+card(Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="stat"><div class="line"><b>'+k+'</b><span>'+money(v)+'</span></div><div class="chart"><div style="width:'+v*100/spent+'%"></div></div></div>').join(''))+section('المحافظ')+card(wallets);
+ }
+}
+function moneyVal(n){return n<0?signed(n):'<b>'+money(n)+'</b>'}
+function selectPage(i){filter=0;go(i)}
+function showFilter(i){filter=i;render()}
+const find=id=>rows.find(r=>r.id===id);
+const receipt=r=>box('<div class="line"><b>'+r.name+'</b>'+signed(r.n)+'</div><small>العملية '+id(r)+' · اليوم <bdi>'+r.time+'</bdi> · '+r.w+'</small>');
+function details(i){
+ const r=find(i);
+ let html=receipt(r);
+ if(r.deleted){html+=confirmBtn('استرجاع العملية','toggle('+i+',false)')}
+ else{
+ if(!r.fee)html+=grid(button(icon('edit')+'المبلغ','start(0,'+i+')')+button('التصنيف','reclass('+i+')'));
+ else html+='<p class="quiet">دفعة مستحق مرتبطة بالشغل. إذا غلطت بالمبلغ احذفها وسجّل الدفعة الصحيحة.</p>';
+ html+=button(icon('trash')+' حذف العملية','askDelete('+i+')','expense wide');
+ }
+ pop(r.deleted?'عملية محذوفة':'تفاصيل العملية',html+button('رجوع','modal.close()','wide'))
+}
+function askDelete(i){
+ const r=find(i);pop('تحذف هالعملية؟',receipt(r)+'<p>رصيدك بعد الحذف '+moneyVal(total()-r.n)+'</p>'+(r.fee?'<p>المبلغ يرجع للمستحقات.</p>':'')+grid(button('إلغاء','modal.close()')+button('تأكيد الحذف','toggle('+i+',true)','danger')))
+}
+function toggle(i,del){
+ const r=find(i);if(!r.deleted===!del)return;
+ if(!del&&r.fee&&left(fees[r.fee-1])<r.n)return pop('الاسترجاع متوقف','المبلغ أكبر من الباقي من الأجر.');
+ r.deleted=del;render();pop(del?'انحذفت العملية':'رجعت العملية',receipt(r)+'<p>رصيدك هسه '+moneyVal(total())+'</p>'+grid((del?button('تراجع عن الحذف','toggle('+i+',false)'):'')+button('تم','modal.close()','primary')))
+}
+const catsIn=['تصميم','برمجة','صيانة','تجارة','هدية','شغل آخر'],catsOut=['غداء','بنزين','نقل','تسوق','فواتير','صحة','قهوة','ترفيه'];
+const wallets=['كاش','زين كاش','كي كارد'];
+let draft,amount;
+function start(sign,i=0,fee=0,full=false){
+ const r=find(i),f=fees[fee-1];
+ draft={sign:r?Math.sign(r.n):sign,edit:i,fee,name:r?r.name:f?f.name:'',w:r?r.w:'كاش'};
+ amount=full?String(left(f)):'';
+ if(full)review();else pad()
+}
+function pad(){
+ pop(draft.edit?'عدّل المبلغ':draft.fee?'شكد قبضت؟':draft.sign<0?'شكد صرفت؟':'شكد استلمت؟',
+ (draft.edit?'<small>المبلغ السابق '+money(find(draft.edit).n)+'</small>':draft.fee?'<small>الباقي '+money(left(fees[draft.fee-1]))+'</small>':'')+
+ '<div class="box center big" id="amount"></div><div class="chips">'+[5000,10000,25000,50000].map(n=>button(n.toLocaleString('en-US'),'preset('+n+')','add')).join('')+'</div><div class="keypad">'+[1,2,3,4,5,6,7,8,9,'000',0,'x'].map(n=>button(n==='x'?icon('back'):n,"digit('"+n+"')")).join('')+'</div><div id="err" class="neg"></div><button id="next" class="primary wide" onclick="advance()">التالي</button>');
+ modal.querySelector('.keypad button:last-child').ariaLabel='مسح رقم';refresh()
+}
+function preset(n){amount=String(n);refresh()}
+function digit(c){amount=(c==='x'?amount.slice(0,-1):amount+c).replace(/^0+/,'').slice(0,12);refresh()}
+function refresh(){
+ $('#amount').innerHTML=money(Number(amount));const high=draft.fee&&Number(amount)>left(fees[draft.fee-1]);
+ $('#err').textContent=high?'المبلغ أكبر من المستحق.':'';
+ $('#next').disabled=!Number(amount)||!!high
+}
+function advance(){if(draft.name)review();else choose()}
+function reclass(i){const r=find(i);amount=String(Math.abs(r.n));draft={sign:Math.sign(r.n),edit:i,name:r.name,w:r.w};choose()}
+function choose(){const c=draft.sign>0?catsIn:catsOut;pop(draft.sign>0?'شنو مصدر الدخل؟':'شنو سبب الصرف؟',box(money(Number(amount)))+grid(c.map((s,i)=>button(s,'pick('+i+')')).join(''))+button('رجوع','pad()','wide'))}
+function pick(i){draft.name=(draft.sign>0?catsIn:catsOut)[i];review()}
+function setWallet(i){draft.w=wallets[i];review()}
+function review(){
+ const n=draft.sign*Number(amount),prev=draft.edit?find(draft.edit).n:0;
+ pop('مراجعة العملية',box('<div class="line"><b>'+draft.name+'</b>'+signed(n)+'</div>')+'<small>المحفظة</small>'+tabs(wallets,'setWallet',wallets.indexOf(draft.w))+'<div class="line row">رصيدك بعد الحفظ '+moneyVal(total()-prev+n)+'</div>'+grid(button('تغيير المبلغ','pad()')+button('تأكيد الحفظ','commit()','primary')))
+}
+function commit(){
+ if(!draft||!Number(amount))return;const {sign,fee,name,edit,w}=draft,n=Number(amount)*sign;
+ if(fee&&n>left(fees[fee-1]))return;
+ const r=edit?find(edit):{id:rows.length+1,time:new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Baghdad',hour:'2-digit',minute:'2-digit'}),fee};
+ Object.assign(r,{n,name,w});if(!edit)rows.push(r);draft=null;filter=0;render();
+ pop(edit?'تم التعديل':'انحفظت العملية',receipt(r)+'<p>رصيدك هسه '+moneyVal(total())+'</p>'+grid(button('تفاصيل العملية','details('+r.id+')')+button('تم','modal.close()','primary')))
+}
+function feeInfo(i){
+ const f=fees[i-1],x=left(f);
+ pop(f.name,box('المقبوض '+money(f.n-x)+'<br>الباقي '+money(x))+(x?grid(button('قبض جزء','start(1,0,'+i+')')+button('قبض الكل','start(1,0,'+i+',true)','primary')):'')+button('رجوع','modal.close()','wide'))
+}
+$('#reset').onclick=()=>pop('نعيد التجربة؟','ترجع بيانات المثال مثل البداية.'+grid(button('إلغاء','modal.close()')+button('إعادة','reset()','primary')));
+reset();
+</script></html>
