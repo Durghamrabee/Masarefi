@@ -1,0 +1,19 @@
+# Local secrets and bot data / أسرار التشغيل والبيانات الخاصة
+.env
+.env.*
+!.env.example
+.clasp.json
+.clasprc.json
+credentials*.json
+secret*.json
+*.pem
+*.key
+data/
+*.sqlite*
+*.db
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.DS_Store
