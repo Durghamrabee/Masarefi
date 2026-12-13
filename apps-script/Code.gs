@@ -1,19 +1,14 @@
-// مصاريفي V3.2 | تحديث لمشروع Floosi-Mobile المرتبط مسبقاً.
-// استبدل Code.gs كلّه في المشروع نفسه ثم شغّل setupV3 مرة واحدة.
+// مصاريفي V4 | تحديث لمشروع Floosi-Mobile المرتبط مسبقاً.
+// استبدل Code.gs كلّه في المشروع نفسه ثم شغّل setupV4 مرة واحدة.
 // لا تضع التوكن هنا. يحتفظ المشروع بإعداداته وجدوله وحسابه المرتبط.
-// وضع الرد السريع اختياري. راجع دليل التثبيت قبل تشغيل enableFast.
+// وضع الرد السريع اختياري. حدّث نفس نشر الويب ثم شغّل enableFast.
 const TZ='Asia/Baghdad', BOOK='سجل فلوسي', EVENTS='حركات مصاريفي V2';
 const HEAD=['تاريخ بغداد','الحركة بالدينار','الوصف','رقم الرسالة','رقم رسالة التراجع','وقت بغداد','التصنيف','رقم آخر تعديل','المحفظة','العملة','المبلغ الأصلي','سعر الدولار','مرجع الفاتورة'];
 const EXTRA=['تاريخ بغداد','وقت بغداد','الإجراء','الاسم','المبلغ','الاستحقاق أو الشهر','رقم الرسالة'];
-const MAIN=[['💼 شغلي','📊 أرباحي','📁 مشاريعي'],['🧾 مستحقاتي','📈 متوسط دخلي'],['📱 لوحة التحكم','👛 المحافظ'],['⏳ شكد تكفيني','🧾 الالتزامات'],['💡 التحليل','🏆 التحديات'],['📑 ملف السنة','🗄 النسخ'],['💰 رصيدي','📅 اليوم'],['📊 الشهر','📈 السنة'],['💳 الديون','🏦 التوفير'],['🧾 آخر العمليات','🎯 الميزانية'],['📉 الرسوم','🔍 بحث'],['⚙️ الإعدادات','📖 مساعدة']];
+const MAIN=[['🔴 صرف','🟢 إيداع'],['📋 العمليات','💰 رصيدي'],['🔄 الاشتراكات','💳 الديون'],['💼 شغلي','🧾 مستحقاتي'],['📊 التقارير','👛 المحافظ'],['🗑 المحذوفات','⚙️ الإعدادات'],['📱 مصاريفي','📈 لوحة التحكم'],['⏳ شكد تكفيني','📑 ملف السنة'],['📉 الرسوم','💡 التحليل'],['🏦 التوفير','🗄 نسخة الآن'],['⚡ سرعة','📖 مساعدة']];
 const OUT=[['🍔 طعام','🚕 نقل','⛽ بنزين'],['☕ كوفي','👕 ملابس','🎓 دراسة'],['📱 رصيد ونت','🛒 تسوق','💊 صحة'],['🏠 سكن','🧾 فواتير','🎮 ترفيه'],['✍️ سبب آخر','إلغاء']];
 const IN=[['💻 برمجة','🛠 صيانة','✏️ تصميم'],['🎁 هدية','💼 عمل'],['💵 أرباح','✍️ سبب آخر','إلغاء']];
-const HELP=['دز المبلغ بالدينار مثل ‎-5000 أو ‎+100000. بعدها اختار السبب أو اكتبه. تگدر تدز ‎-5000 غداء مباشرة.',
-'«إلغاء» يوقف الطلب المعلّق، و«تراجع» يلغي آخر حركة نقدية إذا ما عندك طلب.',
-'«رصيد» لكل المحافظ مع الترحيل. «السنة» لصافي السنة. «اليوم»، «الشهر»، «السنة»، «شهر 2026-12»، «سنة 2027».',
-'«آخر العمليات» يبيّن الأرقام للتعديل والحذف. «بحث بنزين» يبحث بمصاريف الشهر.',
-'«سرعة» يعرض وضع الاستقبال. «تحديث الرصيد» بعد أي تعديل يدوي في الجدول.',
-'ابدأ بزر المحافظ. «شغلي» للقبض والمشاريع. «شكد تكفيني» لتقدير المدة. «وسائط» لشرح الفواتير والبصمات.'].join('\n');
+const HELP=['اختار الزر المطلوب واضغط زر الفتح الخاص إلك.','للإدخال السريع يبقى المبلغ بإشارته يشتغل، وبعده تختار السبب.','اضغط «العمليات» ثم على الحركة للتعديل أو الحذف. تگدر تسترجعها من «المحذوفات».','تسديد دين ودفع اشتراك من سجلاتهم يحدّث المحفظة. لا تسجّل المبلغ مرّة ثانية.'].join('\n');
 function props_(){return PropertiesService.getScriptProperties();}
 function locked_(fn){
   const lock=LockService.getScriptLock();
@@ -54,7 +49,7 @@ function trigger_(fast){
   ScriptApp.newTrigger(fast?'checkReports':'pollFloosi').timeBased().everyMinutes(fast?5:1).create();
   old.forEach(t=>ScriptApp.deleteTrigger(t));
 }
-function setupV3(){admin_();
+function setupV4(){admin_();
   locked_(()=>{
     const c=config_(), p=props_();
     const me=api_(c,'getMe',{});
@@ -70,8 +65,10 @@ function setupV3(){admin_();
     const extra=book.getSheetByName(EVENTS);
     if(extra && extra.getRange(1,1,1,7).getValues()[0].join('|')!==EXTRA.join('|'))
       throw Error('اسم ورقة الحركات مستخدم.');
-    const copy='نسخة قبل تحديث V3.2';
+    const copy='نسخة قبل تحديث V4';
     if(!book.getSheetByName(copy)) sheet.copyTo(book).setName(copy);
+    if(extra && !book.getSheetByName('نسخة الحركات قبل V4'))extra.copyTo(book).setName('نسخة الحركات قبل V4');
+    p.setProperties({ticket:'',access4:'',route4:'',until4:'0'});
     book.setSpreadsheetTimeZone(TZ);
     if(sheet.getMaxColumns()<13) sheet.insertColumnsAfter(sheet.getMaxColumns(),13-sheet.getMaxColumns());
     header_(sheet,HEAD);
@@ -81,13 +78,13 @@ function setupV3(){admin_();
     p.setProperties({quick:'',version:'3',v3Since:c.v3Since||stamp_(now),wallet:c.wallet||'كاش',backups:c.backups||'on',installed:c.installed||stamp_(now),daily:c.daily||'on',mode:hook?'fast':'poll'});
     trigger_(!!hook);
     console.log('تم التحديث بتوقيت بغداد '+stamp_(now));
-    send_(c,'✅ مصاريفي V3.2 جاهز\n🕒 '+stamp_(now)+' بتوقيت بغداد\n'+HELP);
+    send_(c,'✅ مصاريفي V4 جاهز\n🕒 '+stamp_(now)+' بتوقيت بغداد\n'+HELP);
   });
 }
 function enableFast(){admin_();
   locked_(()=>{
     const c=config_();
-    if(c.version!=='3') throw Error('شغّل setupV3 أولاً.');
+    if(c.version!=='3') throw Error('شغّل setupV4 أولاً.');
     const url=(c.WEB_APP_URL||ScriptApp.getService().getUrl()||'').trim();
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) throw Error('أضف رابط نشر هذا المشروع المنتهي بـ /exec إلى WEB_APP_URL.');
     const old=api_(c,'getWebhookInfo',{}).url;
@@ -112,7 +109,7 @@ function usePolling(){admin_();
 }
 function doPost(e){
   if(e && e.parameter && e.parameter.check && e.parameter.check===props_().getProperty('fastCheck'))
-    return HtmlService.createHtmlOutput('MasarefiFastReady');
+    return HtmlService.createHtmlOutput('MasarefiFourReady');
   const key=e && e.parameter && e.parameter.k;
   if(!key || key!==props_().getProperty('hookKey')) return ContentService.createTextOutput('Denied');
   locked_(()=>{
@@ -146,6 +143,13 @@ function deliver_(c,u){
     if(cur.retry===String(m.message_id)){
       send_(c,cur.reply,keys_(cur.pending)); p.setProperty('retry','');
     }
+    return;
+  }
+  const route=m.text?route4_(plain_(m.text)):'';
+  if(route&&!(cur.pending&&plain_(m.text)==='تراجع')){
+    if(cur.pending)return send_(cur,'كمّل الطلب المعلّق أو اختار إلغاء.',keys_(cur.pending));
+    launch4_(cur,route);
+    p.setProperty('recent',JSON.stringify([m.message_id].concat(recent.slice(0,99))));
     return;
   }
   const start=Date.now(),stamp=stamp_(new Date(m.date*1000));
@@ -271,7 +275,7 @@ function ask_(pending){
     ' · '+pending.day+' '+(pending.time||'')+'\n'+(pending.wallet||'كاش')+(pending.usd?' · '+pending.usd+'$':'')+'\nاختار زر أو دز السبب كتابة. «إلغاء» يوقف الطلب.';
 }
 function rowText_(r){
-  return '#'+r[3]+' · '+(r[8]||'كاش')+(r[9]==='USD'?' '+r[10]+'$':'')+'  '+r[0]+' '+(r[5]||'')+'  '+(r[1]>0?'+':'')+money_(r[1])+' · '+r[2];
+  return (r[8]||'كاش')+(r[9]==='USD'?' '+r[10]+'$':'')+'  '+r[0]+' '+(r[5]||'')+'  '+(r[1]>0?'+':'')+money_(r[1])+' · '+r[2];
 }
 function respond_(db,c,m,stamp){
   const p=props_(), mid=m.message_id, raw=normalize_(m.text), s=plain_(raw);
@@ -303,10 +307,7 @@ function respond_(db,c,m,stamp){
   if(s==='الشهر') return message_(summary_(db.rows,month)+'\n'+budgetText_(db,month));
   if((match=/^(?:شهر (\d{4}-(?:0[1-9]|1[0-2]))|سنة (\d{4}))$/.exec(s))) return message_(summary_(db.rows,match[1]||match[2]));
   if(s==='الرسوم'||s==='رسم') return {text:'📊 مصاريف '+month+' ومقارنة آخر ستة أشهر.',chart:true};
-  if(s==='آخر العمليات'||s==='السجل'){
-    const recent=db.rows.filter(r=>!r[4]).slice(-10).reverse().map(rowText_);
-    return message_((recent.join('\n')||'بعدك ما سجلت حركات.')+'\nمثال حسب رقم العملية\nتعديل 123 -4500 غداء\nحذف 123\nاسترجاع 123');
-  }
+  if(s==='آخر العمليات'||s==='السجل')return message_('اختار زر العمليات.');
   if(s==='الإعدادات'||s==='الاعدادات'){
     return message_('🕒 '+stamp+' بغداد\nتاريخ التحديث '+c.installed+'\n'+(c.mode==='fast'?'الرد السريع':'فحص كل دقيقة تقريباً')+'\nالتقرير اليومي '+(c.daily==='on'?'مفعّل':'متوقف')+'\nاكتب «تقرير تشغيل» أو «تقرير إيقاف».');
   }
@@ -336,7 +337,7 @@ function respond_(db,c,m,stamp){
       return message_(n?budgetText_(db,month):'لغيت حد الشهر.');
     }
     if(/^(لي|علي|تسديد|هدف|ادخار|سحب)\s/.test(s)) return message_(extraAction_(db,stamp,mid,s));
-    if(/^(تراجع|تعديل|حذف|استرجاع)( |$)/.test(s)) return message_(change_(db,mid,s));
+    if(/^(تراجع|تعديل|حذف|استرجاع)( |$)/.test(s))return message_('افتح العمليات واختار الحركة.');
     entry=parseCash_(raw,c);
     if(!entry) return message_('ما سجّلت شي. اكتب المبلغ كاملاً بالدينار مثل ‎-5000 أو ‎+50000. اكتب «مساعدة» للأوامر.');
     if(!entry.note){
@@ -354,37 +355,7 @@ function search_(db,term,period){
     (String(r[2]).includes(term) || (r[6]||category_(String(r[2]),r[1])).includes(term)));
   return '🔍 '+period+' · '+term.slice(0,70)+'\n'+found.length+' عمليات · '+money_(totals_(found,period).spent)+'\n'+found.slice(-8).reverse().map(rowText_).join('\n');
 }
-function change_(db,mid,s){
-  const m=/^(تعديل|حذف|استرجاع) #?(\d+(?:-\d+)?)(?: (.+))?$/.exec(s);
-  if(s!=='تراجع' && !m) return 'مثال «تعديل 123 -4500 غداء» أو «حذف 123».';
-  let index=db.rows.length-1;
-  if(m) index=db.rows.findIndex(r=>String(r[3])===m[2]);
-  else while(index>=0 && db.rows[index][4]) index--;
-  if(index<0) return 'ما لكيت العملية.';
-  const r=db.rows[index].slice(), action=m?m[1]:'حذف';
-  if(action!=='تعديل' && m && m[3]) return 'اكتب الأمر ورقم العملية فقط.';
-  if(link_(r)){
-    if(action==='تعديل') return 'حتى تصحّح دفعة مستحق، احذف الحركة ثم استخدم قبض من جديد.';
-    if(action==='استرجاع'){
-      const f=fees_(db).find(x=>x.id===r[12].slice(4));
-      if(!f||f.left<Number(r[1])) return 'الاسترجاع يتجاوز الباقي من المستحق أو المستحق مغلق.';
-    }
-  }
-  if(action==='استرجاع' && r[12] && !link_(r) && db.rows.some(item=>!item[4] && item[12]===r[12])) return 'الفاتورة مدفوعة بالفعل.';
-  if(!!r[4] !== (action==='استرجاع')) return 'راجع حالة العملية.';
-  const before=totals_(db.rows,r[0].slice(0,7)).spent;
-  if(action==='تعديل'){
-    const edit=readAmount_(m[3]||'');
-    if(r[9]==='USD') return 'للتصحيح احذف حركة الدولار وسجلها مجدداً.';
-    if(!edit) return 'اكتب المبلغ الجديد بإشارته وسبب اختياري مثل «تعديل 123 -6000 غداء».';
-    r[1]=edit.amount; r[10]=edit.amount;
-    r[2]=edit.note||r[2];
-    r[6]=category_(r[2],r[1]);
-  } else r[4]=action==='حذف'?mid:'';
-  r[7]=mid;
-  ledgerWrite_(db,index,r);
-  return '✅ '+action+' · '+rowText_(r)+'\n'+budgetText_(db,r[0].slice(0,7),before);
-}
+
 function debts_(db){
   const items=new Map();
   for(const r of db.log){
@@ -400,10 +371,7 @@ function debts_(db){
   return items;
 }
 function debtText_(db){
-  const lines=[];
-  debts_(db).forEach((item,key)=>lines.push(key+' · '+money_(item.amount)+'  '+item.due));
-  return '💳 الديون المفتوحة\n'+(lines.join('\n').slice(0,3200)||'ما عندك ديون مسجّلة.')+
-    '\n\nمثال للتسجيل والتسديد\nلي أحمد 50000 2027-02-15\nعلي علي 30000\nتسديد لي أحمد 10000\nتسديد علي علي 30000\nالتاريخ اختياري. لكل اسم واتجاه موعد واحد. الديون ما تغيّر رصيدك النقدي.';
+  return '💳 الديون المفتوحة\n'+(books4_(db,day_(new Date())).loans.filter(x=>!x.closed&&x.left).map(x=>x.side+' '+x.name+' · '+money_(x.left)+' '+x.due).join('\n')||'ما عندك ديون مفتوحة.')+'\nاختار الديون للتسديد.';
 }
 function goal_(db){
   let goal=null;
@@ -460,10 +428,10 @@ function reminders_(c,now){
   if(!due && !daily) return;
   const db=open_(c);
   if(due){
-    const lines=bills_(db,day).filter(b=>b.due<=day && !b.paid).map(b=>b.name+' · '+money_(b.n)+' · اكتب دفع '+b.name);
-    debts_(db).forEach((item,key)=>{
-      if(item.due && item.due<=day) lines.push(key+' · '+money_(item.amount)+' · '+item.due);
-    });
+    const lines=bills_(db,day).filter(b=>b.due<=day && !b.paid).map(b=>b.name+' · '+money_(b.n));
+    const reg=books4_(db,day);
+    reg.subs.filter(x=>!x.legacy&&!x.stopped&&x.due<=day).forEach(x=>lines.push('اشتراك '+x.name+' · '+money_(x.n)+' · '+x.due));
+    reg.loans.filter(x=>!x.closed&&x.left>0&&x.due&&x.due<=day).forEach(x=>lines.push(x.side+' '+x.name+' · '+money_(x.left)+' · '+x.due));
     if(lines.length) send_(c,'⏰ ديون والتزامات مستحقة\n'+lines.join('\n'),keys_(c.pending));
     p.setProperty('debtDay',day);
   }
@@ -763,7 +731,7 @@ function panelLink_(c){
     return;
   }
   const secret=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
-  props_().setProperties({ticket:secret,ticketUntil:String(Date.now()+120000)});
+  props_().setProperties({route4:"old",ticket:secret,ticketUntil:String(Date.now()+120000)});
   api_(c,'sendMessage',{chat_id:c.owner,text:'الرابط خاص ومؤقت، يفتح مرة واحدة خلال دقيقتين.',
     protect_content:true,reply_markup:{inline_keyboard:[[{text:'افتح مصاريفي',web_app:{url:url+'?view='+secret}}]]}});
 }
@@ -775,6 +743,7 @@ function doGet(e){
     const c=config_();
     if(v!==c.ticket || !(Date.now()<Number(c.ticketUntil))) return denied();
     props_().setProperties({ticket:'',ticketUntil:'0'});
+    if(c.route4&&c.route4!=='old')return screen4_(c,c.route4);
     const model=dashboard_(open_(c),c,stamp_(new Date()));
     return HtmlService.createHtmlOutput(render_(model)).addMetaTag('viewport','width=device-width, initial-scale=1').setTitle('مصاريفي');
   });
@@ -790,11 +759,12 @@ function render_(model){
 
 // Summary only. No transaction reasons or full history in this short-lived snapshot.
 function resetQuick_(){props_().setProperty('quick','');}
+function tg4_(v){const n=Number(String(v).split('-')[0]);return n>0&&n<4000000000000?n:0;}
 function snapshot_(db,c,month){
   const view=wallets_(db,c);
-  const maxId=db.rows.reduce((n,r)=>Math.max(n,Number(String(r[3]).split('-')[0])||0,Number(r[4])||0,Number(r[7])||0),0);
+  const maxId=db.rows.reduce((n,r)=>Math.max(n,tg4_(r[3]),tg4_(r[4]),tg4_(r[7])),0);
   return {book:c.book,month,until:Date.now()+900000,rows:db.rows.length,fx:c.fx||'',
-    maxId:db.log.reduce((n,r)=>Math.max(n,Number(r[6])||0),maxId),view,
+    maxId:db.log.reduce((n,r)=>Math.max(n,tg4_(r[6])),maxId),view,
     net:totals_(db.rows,month.slice(0,4)).net,spent:totals_(db.rows,month).spent,
     cap:budget_(db,month)};
 }
@@ -885,7 +855,7 @@ function checkDeployment_(url){
   try{
     const r=UrlFetchApp.fetch(url+'?check='+nonce,{method:'post',contentType:'application/json',
       payload:'{}',muteHttpExceptions:true,followRedirects:false});
-    ok=r.getResponseCode()===200 && r.getContentText().includes('MasarefiFastReady');
+    ok=r.getResponseCode()===200 && r.getContentText().includes('MasarefiFourReady');
   }catch(e){}finally{p.setProperty('fastCheck','');}
   if(!ok) throw Error('فحص رابط النشر ما نجح. تأكد من New version وAnyone ومن رابط /exec في WEB_APP_URL. ما تغيّر وضع الاستقبال.');
 }
@@ -954,12 +924,7 @@ function fees_(db){
   return [...fees.values()].map(f=>({...f,left:f.closed?0:f.total-f.paid}));
 }
 function feeList_(db,filter=''){
-  const open=fees_(db).filter(f=>f.left>0 && (!filter||f.name.includes(filter)));
-  const total=open.reduce((a,f)=>a+f.left,0);
-  return ['🧾 باقي إلك '+money_(total)+' · '+open.length+' مستحق',
-    ...open.slice(-20).reverse().map(f=>'#'+f.id+' · '+f.name+' · '+f.day+'\nباقي '+money_(f.left)+' من '+money_(f.total)),
-    open.length>20?'عرضت آخر 20. دز «مستحقاتي تصميم» للبحث بالاسم.':'',
-    'إضافة «مستحق 50000 تصميم / محل علي»\nقبض جزء «قبض 123 20000» أو الباقي «قبض 123». استعمل رقم المستحق.'].filter(Boolean).join('\n');
+  return fees_(db).filter(f=>f.left>0&&f.name.includes(filter)).map(f=>f.name+' · '+money_(f.left)).join('\n')+'\nتگدر تقبض من زر مستحقاتي.';
 }
 function firstDay_(rows,day){
   return rows.reduce((d,r)=>!r[4] && r[0] && r[0]<d?String(r[0]):d,day);
@@ -998,28 +963,7 @@ function workReport_(db,key,projects){
 function jobs_(db,c,s,raw,stamp,mid){
   const day=stamp.slice(0,10),month=day.slice(0,7);
   let m;
-  if((m=/^تصنيف #?(\d+(?:-\d+)?) (.+)$/.exec(s))){
-    const i=db.rows.findIndex(a=>String(a[3])===m[1] && !a[4]);
-    let name=workName_(m[2]);
-    if(i<0||!name) return message_('راجع رقم الحركة والاسم. مثال «تصنيف 5 تصميم / محل علي».');
-    const r=db.rows[i].slice();
-    if(r[12]) return message_('ما يتغير تصنيف دفعة مستحق أو فاتورة مرتبطة.');
-    if(r[1]<0&&!personal_(name)&&!name.includes(' / ')&&!name.startsWith('تكلفة ')) name='تكلفة '+name;
-    if(name.length>70)return message_('اختصر الاسم.');
-    r[2]=name;r[6]=category_(name,r[1]);r[7]=mid;
-    ledgerWrite_(db,i,r);
-    return message_('غيّرت وصف الحركة فقط بدون تغيير الرصيد.\n'+rowText_(r));
-  }
-  if(['شغلي','اعمالي','أعمالي'].includes(s)) return message_([
-    '💼 سجّل كل شغل باسمه، وخلي اسم المشروع بعد / إذا تحب.',
-    '‎+150000 تصميم / محل علي',
-    '‎-25000 تصميم / محل علي',
-    'أو دز المبلغ وحده، وبعد السؤال اكتب «تصميم / محل علي».',
-    'لشغل بدون اسم مشروع دز ‎+150000 تصميم و‎-25000 تكلفة تصميم.',
-    'لحركة قديمة «تصنيف 5 تصميم / محل علي» يبدّل الوصف بدون تغيير الرصيد.',
-    'مبلغ شخصي؟ اكتب ‎+5000 شخصي هدية.',
-    '«أرباحي» حسب النوع، «مشاريعي» بالتفصيل، «مشروع تصميم / محل علي» لواحد محدد.',
-    '«مستحقاتي» للأجور غير المقبوضة. «متوسط دخلي» و«شكد تكفيني».'].join('\n'));
+  if(['شغلي','اعمالي','أعمالي'].includes(s))return message_('افتح زر شغلي للتفاصيل.');
   if(['شكد تكفيني','شكد تكفيني؟','تكفيني','المتاح اليوم'].includes(s)||s.startsWith('راتبي يوم ')){
     const x=runway_(db,c,day);
     return message_('⏳ '+x.label+'\nرصيد المحافظ '+money_(x.balance)+'\nصرف '+money_(x.spent)+' من '+x.start+' إلى '+day+
@@ -1049,22 +993,7 @@ function jobs_(db,c,s,raw,stamp,mid){
     const n=number_(m[1]),name=workName_(m[2]);
     if(!n || !name || personal_(name)) return message_('دز الأجر بالدينار واسم الشغل مثل «مستحق 50000 تصميم / محل علي».');
     event_(db,stamp,mid,'أجر مستحق',name,n);
-    return message_('🧾 مستحق #'+mid+' · '+name+' · '+money_(n)+'\nما تغيّر رصيدك. من تستلم كامل المبلغ دز «قبض '+mid+'». للجزء اكتب الرقم وبعده المبلغ. لا تسجّله مرة ثانية بالموجب.');
-  }
-  if((m=/^(قبض|إلغاء مستحق|الغاء مستحق) #?(\d+)(?: ([\d,]+))?$/.exec(s))){
-    const f=fees_(db).find(f=>f.id===m[2]);
-    if(!f||!f.left) return message_('ما لكيت مستحق مفتوح بهذا الرقم. راجع «مستحقاتي».');
-    if(m[1]!=='قبض'){
-      if(m[3]||f.paid) return message_('الإلغاء لمستحق بدون دفعات فقط. راجع الدفعات المسجّلة أولاً.');
-      event_(db,stamp,mid,'إغلاق مستحق',f.name,0,f.id);
-      return message_('لغيت المستحق #'+f.id+' بدون تغيير الرصيد.');
-    }
-    const amount=m[3]?number_(m[3]):f.left;
-    if(!amount||amount>f.left) return message_('المبلغ لازم يكون موجب وما يتجاوز الباقي '+money_(f.left));
-    const row=cashRow_({amount,note:f.name,wallet:c.wallet,bill:'fee:'+f.id},stamp,mid);
-    const reply=saveCash_(db,c,row);
-    reply.text+='\nباقي من المستحق #'+f.id+' · '+money_(f.left-amount);
-    return reply;
+    return message_('تم تسجيل مستحق '+name+' · '+money_(n)+' بدون تغيير الرصيد. اختار مستحقاتي من الأزرار للقبض.');
   }
   if((m=/^تكلفة ([\d,]+) (.+)$/.exec(s))){
     const n=number_(m[1]),name=workName_(m[2]);
@@ -1084,3 +1013,222 @@ function workPdf_(db,year){
 }
 
 const PAGE="<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"referrer\" content=\"no-referrer\"><title>مصاريفي</title>\n<style>\n*{box-sizing:border-box}body{margin:0;--ink:#18392f;--sub:#64746f;--paper:white;--bg:#f1f5f1;--line:#e4ece6;--mint:#147d62;--neg:#b3452c;font:15px/1.6 Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}\nbody.dark{--ink:#f3f9f5;--sub:#abc1b9;--paper:#172f2b;--bg:#10221e;--line:#28453c;--mint:#72e4bc;--neg:#ffad97;color-scheme:dark}\nmain{max-width:980px;margin:auto;padding:18px}\nnav,.row,.pair,header div,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px}\nnav{margin:0 0 16px}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}h2{font-size:17px}small,p{color:var(--sub);font-size:13px}\nbutton,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:8px 12px;cursor:pointer;min-width:0}button:hover,button.active{background:var(--mint);color:var(--paper)}\nheader{border-radius:25px;background:radial-gradient(ellipse at 0 0,#267562,transparent 55%),#073e36;color:white;padding:24px 26px;margin-bottom:14px}header p{color:#d4ebe2}\nheader strong{font-size:clamp(27px,6vw,45px);line-height:1.55}header small{color:#c2ef99;font-size:16px}\nheader div{padding-top:14px;margin-top:14px;border-top:1px solid #ffffff36;flex-wrap:wrap}header b{display:block;font-size:16px}header span{font-size:13px;color:#b9ded3}header b{color:white}\n.grid{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin-bottom:14px}\nsection{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:18px;min-width:0}\n.tools{margin:18px 0 10px;flex-wrap:wrap}#month{margin-inline-start:auto}\n.pair>div{flex:1}.pair strong{font-size:clamp(16px,3vw,23px);display:block}\n.inc{color:var(--mint)}.cost{color:var(--neg)}\n.row{padding:10px 0;border-top:1px solid var(--line)}.row>span{flex:1;overflow-wrap:anywhere}.row b{white-space:nowrap}#records small{display:block}#records i{font-style:normal;font-size:12px;background:var(--bg);padding:4px 8px;border-radius:8px}\ntrack{background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px}track i{display:block;background:var(--mint);height:100%;border-radius:8px}\n#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px;margin-top:12px}#days button{border-radius:10px;border:none;padding:6px 0;background:var(--bg)}\n#days button.spent{background:color-mix(in srgb,var(--neg) 18%,var(--paper));color:var(--neg);font-weight:bold}\n#days button:disabled{opacity:.4;cursor:default}#days button.active{background:var(--ink);color:var(--paper)}\n#bars{display:flex;align-items:end;gap:8px;height:112px;margin:10px 0}#bars button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0;border:none;background:none;height:100%;font-size:11px;color:var(--sub)}\n#bars em{background:#78bdaa;border-radius:6px 6px 3px 3px;width:100%;min-height:3px}#bars .active em{background:var(--mint)}\n#bars span{margin:auto auto 0}#bars small{font-size:11px;margin:4px auto 0}\n#filter{width:100%;cursor:text;margin:12px 0}#more{display:block;margin:8px auto 0}#more[hidden]{display:none}footer{text-align:center;color:var(--sub);font-size:12px;margin:16px 0}\n#cats button{display:block;width:100%;text-align:inherit;border:0;padding:0;background:transparent;color:inherit;margin:5px 0}#cats button.active{color:var(--mint);font-weight:bold}\n#cats .row{border:0;padding:0}section h2{margin-bottom:6px}\n@media(max-width:690px){main{padding:12px}.grid{grid-template-columns:1fr;gap:10px}section{padding:15px}header{padding:18px}nav small{font-size:11px}header div{gap:10px}header span,header b{font-size:13px}#days button{padding:9px 0}#records i{display:none}.tools{gap:6px}button,select{padding:7px 10px}}\n.jobs{margin-top:14px}.jobs small{display:block}summary{padding:7px 0;color:var(--mint);font-weight:bold;cursor:pointer}</style></head>\n<body><main>\n<nav><div><h1>مصاريفي</h1><small id=\"now\"></small></div><button id=\"night\" type=\"button\">الوضع الليلي</button></nav>\n<header><p>إجمالي المحافظ مع الترحيل</p><strong id=\"total\"></strong> <small>د.ع</small><p id=\"daily\"></p><div id=\"wallets\"></div></header>\n<section class=\"jobs\"><h2>شغلي من البداية</h2><div id=\"jobTotals\"></div><div id=\"jobs\"></div><div id=\"openFees\"></div></section>\n<div class=\"tools\"><h2>حركة الشهر</h2><select id=\"month\" aria-label=\"اختيار الشهر\"></select><button id=\"reset\">عرض الكل</button></div>\n<div class=\"grid\">\n<section><div class=\"pair\"><div><p>الإيداعات</p><strong class=\"inc\" id=\"income\"></strong></div><div><p>المصاريف</p><strong class=\"cost\" id=\"spent\"></strong></div></div><div id=\"bars\"></div><p id=\"net\"></p></section>\n<section><h2>الصرف حسب التصنيف</h2><p>اضغط على التصنيف لتصفية السجل</p><div id=\"cats\"></div></section>\n<section><h2>تقويم الصرف</h2><p>الأيام الملوّنة بيها مصاريف. اختر يوماً لعرض حركاته.</p><div id=\"days\"></div></section>\n<section><h2>الميزانية والتوفير</h2><div id=\"progress\"></div></section></div>\n<section><div class=\"tools\" style=\"margin:0\"><h2 id=\"heading\">العمليات</h2><select id=\"account\" aria-label=\"تصفية المحفظة\"><option value=\"\">كل المحافظ</option></select></div>\n<input id=\"filter\" type=\"search\" placeholder=\"بحث بالسبب أو التصنيف\" aria-label=\"البحث بالسبب أو التصنيف\"><p id=\"hits\"></p><div id=\"records\"></div><button id=\"more\">عرض المزيد</button></section>\n<footer>المبالغ بالدينار العراقي إلا إذا مذكور الدولار. افتح لوحة جديدة لتحديث الأرقام.</footer>\n</main>\n<script>\nconst D=__MODEL__, $=id=>document.getElementById(id),num=x=>Number(x).toLocaleString('en-US'),el=(tag,t,cls)=>{let a=document.createElement(tag);if(t!==undefined)a.textContent=t;if(cls)a.className=cls;return a};\nconst today=D.stamp.slice(0,10),current=today.slice(0,7),rows=D.rows.reverse().sort((a,b)=>(b[0]+b[1]).localeCompare(a[0]+a[1]));\nlet day='',cat='',limit=10;\nconst sum=rr=>rr.reduce((a,r)=>a+r[2],0), spend=rr=>-sum(rr.filter(r=>r[2]<0))||0;\nfunction changeMonth(m,n){let [y,i]=m.split('-').map(Number);return new Date(Date.UTC(y,i-1+n,1)).toISOString().slice(0,7)}\nconst months=new Set([current,...rows.map(r=>r[0].slice(0,7))]);\nfunction selectMonth(m){months.add(m);$('month').replaceChildren(...[...months].sort().reverse().map(x=>new Option(x,x)));$('month').value=m;clearFilters()}\n$('now').textContent=D.stamp+' · بغداد';$('total').textContent=num(D.balances.total);$('daily').textContent=D.runway.label+' · متوسط الصرف '+num(D.runway.avg)+' د.ع باليوم';\nfor(let [k,v] of Object.entries(D.balances.w)){let box=el('span',k);box.append(el('b',num(v)+(k==='دولار'?' $':'')));$('wallets').append(box);$('account').add(new Option(k,k))}\nfunction night(on){document.body.classList.toggle('dark',on);$('night').textContent=on?'الوضع النهاري':'الوضع الليلي'}\nnight(matchMedia('(prefers-color-scheme: dark)').matches);$('night').onclick=()=>night(!document.body.classList.contains('dark'));\nfunction track(n){let bar=el('trackx');bar.style.cssText='background:var(--line);height:8px;border-radius:8px;display:block;overflow:hidden;margin:8px 0 12px';let fill=el('i');fill.style.cssText='display:block;background:var(--mint);height:100%;border-radius:8px;width:'+Math.max(0,Math.min(n,100))+'%';bar.append(fill);return bar}\nfunction pair(name,value){let a=el('div',undefined,'row');a.append(el('span',name),el('b',value));return a}\nconst jobList=$('jobs'), jobTotals=$('jobTotals'), feeBox=$('openFees');\njobTotals.append(pair('متوسط الدخل اليومي',num(D.avgs.daily)),pair('متوسط الدخل الشهري',num(D.avgs.monthly)));\nconst detail=el('details');detail.append(el('summary','صافي الشغل حسب النوع'));\nfor(const j of D.work){const r=pair(j.name,num(j.net));r.firstChild.append(el('small','دخل '+num(j.income)+' · كلفة '+num(j.cost)));detail.append(r)}\nif(D.work.length)jobList.append(detail);else jobList.append(el('small','سجّل أول أجر حتى تظهر الأرباح.'));\nlet feeDetail=el('details');feeDetail.append(el('summary','أجور بانتظار القبض · '+num(D.fees.reduce((x,f)=>x+f.left,0))));\nfor(const f of D.fees)feeDetail.append(pair('#'+f.id+' · '+f.name,num(f.left)));\nfeeBox.append(feeDetail);\nfunction draw(){\n const m=$('month').value, rr=rows.filter(r=>r[0].startsWith(m)), cost=spend(rr);\n $('income').textContent=num(sum(rr)+cost);$('spent').textContent=num(cost);$('net').textContent='الصافي '+num(sum(rr))+' د.ع · قارن المصاريف بالضغط على الأشهر';\n const vals=Array.from({length:6},(_,i)=>changeMonth(m,i-5)).map(x=>[x,spend(rows.filter(r=>r[0].startsWith(x)))]),max=Math.max(1,...vals.map(x=>x[1]));\n $('bars').replaceChildren();for(const [x,n] of vals){const b=el('button',undefined,x===m?'active':'');b.title=x+' · '+num(n);b.setAttribute('aria-label',b.title);let bar=el('em');bar.style.height=75*n/max+'%';b.append(bar,el('small',x.slice(5)));b.onclick=()=>selectMonth(x);$('bars').append(b)}\n const groups={};for(const r of rr)if(r[2]<0) groups[r[4]]=(groups[r[4]]||0)-r[2];\n $('cats').replaceChildren();if(!cost)$('cats').append(el('p','ماكو مصاريف مسجّلة.'));\n for(const [k,v] of Object.entries(groups).sort((a,b)=>b[1]-a[1])){let b=el('button',undefined,k===cat?'active':'');b.append(pair(k,num(v)+' · '+Math.round(100*v/cost)+'%'),track(100*v/cost));b.onclick=()=>{cat=cat===k?'':k;limit=10;draw()};$('cats').append(b)}\n const first=new Date(m+'-01T00:00:00Z'),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();\n $('days').replaceChildren(...'سبت أحد إثن ثلا أرب خمي جمع'.split(' ').map(x=>el('small',x)));\n for(let j=0;j<(first.getUTCDay()+1)%7;j++)$('days').append(el('span'));\n for(let j=1;j<=last;j++){const key=m+'-'+String(j).padStart(2,'0'),n=spend(rr.filter(r=>r[0]===key)),b=el('button',j,(n?'spent ':'')+(day===key?'active':''));b.title=key+' · '+num(n);b.disabled=key>today;b.onclick=()=>{day=day===key?'':key;limit=10;draw()};$('days').append(b)}\n const a=$('progress');a.replaceChildren();\n if(m===current&&D.limit)a.append(pair('سقف الشهر',num(D.limit)),track(cost*100/D.limit),el('p','المتبقي '+num(D.limit-cost)));\n else a.append(el('p',m===current?'حدّد سقف الشهر بإرسال «ميزانية 600000».':'السقف متاح للشهر الحالي.'));\n if(D.goal){const g=D.goal;a.append(pair(g.name,Math.floor(g.saved*100/g.amount)+'%'),track(g.saved*100/g.amount),el('p',num(g.saved)+' من '+num(g.amount)))}else a.append(el('p','حدّد هدف ادخار من محادثة البوت.'));\n records();\n}\nfunction records(){\n const q=$('filter').value.trim(),w=$('account').value;\n const rr=rows.filter(r=>r[0].startsWith(day||$('month').value)&&(!w||r[5]===w)&&(!cat||r[4]===cat)&&(r[3]+' '+r[4]).includes(q));\n $('heading').textContent='العمليات '+(day||'')+' '+cat;\n $('hits').textContent=rr.length+' حركة · الصافي '+num(sum(rr))+' د.ع';\n $('records').replaceChildren();for(const [d,h,n,t,c,w] of rr.slice(0,limit)){let line=pair(t,(n>0?'+':'')+num(n));line.firstChild.append(el('small',d+' '+h+' · '+w));line.lastChild.className=n>0?'inc':'cost';line.lastChild.dir='ltr';line.insertBefore(el('i',c),line.lastChild);$('records').append(line)}\n $('more').hidden=rr.length<=limit;\n}\nfunction clearFilters(){day=cat='';limit=10;$('account').value='';$('filter').value='';draw()}\n$('more').onclick=()=>{limit+=10;records()};$('reset').onclick=clearFilters;$('month').onchange=clearFilters;$('account').onchange=$('filter').oninput=()=>{limit=10;records()};selectMonth(current);\n</script></body></html>\n";
+
+// A single ledger row is both the wallet movement and its payment receipt.
+// Never store a second paid flag. Deleted movements do not count.
+function books4_(db,day){
+  const subs=[],loans=[],old=new Map(),payments=new Map(),byRef=new Map();
+  for(const r of db.rows){
+    if(r[4]||!r[12])continue;
+    const k=String(r[12]);byRef.set(k,true);
+    payments.set(k,(payments.get(k)||0)+Math.abs(Number(r[1])));
+  }
+  db.log.forEach((r,i)=>{
+    const [date,time,type,label,amount,ref]=r,name=String(label),n=Number(amount),due=String(ref||''),id=i+1;
+    if(type==='اشتراك شهري'||type==='اشتراك سنوي')
+      subs.push({id,name,n,date,start:due,months:type==='اشتراك شهري'?1:12,stopped:false});
+    if(type==='وقف اشتراك'){
+      const s=subs.find(a=>a.id===Number(ref));if(s)s.stopped=true;
+    }
+    if(type==='دين لي'||type==='دين علي')loans.push({id,name,n,date,due,side:type.slice(4),past:0,history:[]});
+    if(['لي','علي','تسديد لي','تسديد علي'].includes(type)){
+      const side=type.replace('تسديد ',''),k=side+' '+name;
+      let d=old.get(k);
+      if(!d){d={id,name,n:0,date,side,due:'',past:0,legacy:true,history:[]};old.set(k,d);loans.push(d)}
+      if(type.startsWith('تسديد'))d.past+=n;else{d.n+=n;if(due)d.due=due}
+      d.history.push({type,date,n});
+    }
+  });
+  for(const d of loans){
+    d.key='debt:'+d.id;d.paid=d.past+(payments.get(d.key)||0);d.left=Math.max(0,d.n-d.paid);
+    d.closed=db.log.some(x=>x[2]==='إلغاء دين'&&Number(x[5])===d.id);
+  }
+  for(const s of subs){
+    let count=0;
+    do{
+      s.due=when_(shift_(s.start.slice(0,7),count*s.months),Number(s.start.slice(8)));
+      s.key='sub:'+s.id+':'+s.due;count++;
+    }while(byRef.has(s.key));
+    s.paid=s.due>day;
+  }
+  const legacy=new Map();
+  db.log.forEach((r,i)=>{
+    if(r[0]>day)return;
+    if(r[2]==='التزام')legacy.set(r[3],{id:i+1,date:r[0],name:String(r[3]),n:Number(r[4]),months:1,legacy:true,stopped:false,due:when_(day.slice(0,7),Number(r[5]))});
+    if(r[2]==='إيقاف التزام'&&legacy.has(r[3]))legacy.get(r[3]).stopped=true;
+  });
+  for(const s of legacy.values()){
+    s.key=day.slice(0,7)+'|'+s.name;s.paid=byRef.has(s.key);subs.push(s);
+  }
+  return {loans,subs};
+}
+function model4_(db,c,day){
+  const books=books4_(db,day),view=wallets_(db,c);
+  const rows=db.rows.map((r,i)=>({id:i+1,day:String(r[0]),n:Number(r[1]),name:String(r[2]),time:String(r[5]||'').slice(0,5),
+    w:String(r[8]||'كاش'),deleted:!!r[4],ref:String(r[12]||''),usd:r[9]==='USD'?Number(r[10]):0,
+    value:r[9]==='USD'?Number(r[10])*Number(c.fx||0):Number(r[1])}));
+  const fees=fees_(db).map((f,i)=>({...f,key:'fee:'+f.id,id:i+1,n:f.total}));
+  return {day,rows,fees,...books,total:view.total,balances:view.w,defaultWallet:c.wallet||'كاش',budget:budget_(db,day.slice(0,7)),daily:c.daily==='on',goal:goal_(db),backups:c.backups!=='off',fx:Number(c.fx||0)};
+}
+function need4_(ok,msg){if(!ok)throw Error(msg||'راجع البيانات وحاول من جديد.')}
+function date4_(s){
+  if(typeof s!=='string'||!/^20\d\d-\d\d-\d\d$/.test(s))return false;
+  const d=new Date(s+'T00:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
+}
+function action4_(db,c,a,stamp,mid){
+  need4_(a && typeof a==='object'&&!Array.isArray(a));
+  const day=stamp.slice(0,10),state=model4_(db,c,day);
+  const {op,id,n,w,due,side}=a;
+  const amount=()=>need4_(Number.isSafeInteger(n)&&n>0&&n<=1e12,'راجع المبلغ بالدينار.');
+  const wallet=()=>need4_(W.slice(0,3).includes(w),'اختار محفظة بالدينار.');
+  const name=typeof a.name==='string'?title_(a.name):'';
+  const entry=()=>need4_(name&&workName_(name)&&name.length<=60,'اكتب اسماً يبدأ بحرف، لحد 60 حرف.');
+  const event=(type,label,value,ref)=>({event:[stamp,mid,type,label,value,ref||'']});
+  const cash=(v,label,ref,date=day)=>{
+    wallet();
+    const r=cashRow_({amount:v,note:label,wallet:w,bill:ref||''},date+stamp.slice(10),mid);
+    if(ref&&ref.startsWith('debt:'))r[6]='تسديد ديون';
+    if(ref&&ref.startsWith('sub:'))r[6]='اشتراكات';
+    return {index:db.rows.length,row:r};
+  };
+  if(op==='add'){
+    entry();amount();need4_(a.sign===1||a.sign===-1);
+    need4_(date4_(a.day)&&a.day<=day,'تاريخ الحركة لازم يكون اليوم أو قبله.');
+    return cash(n*a.sign,name,'',a.day);
+  }
+  if(op==='newGoal'){
+    amount();entry();
+    need4_(!state.goal||state.goal.saved>=state.goal.amount,'عندك هدف مفتوح.');
+    return event('هدف',name,n);
+  }
+  if(op==='saveGoal'||op==='withdraw'){
+    amount();const g=state.goal;
+    need4_(g&&n<=(op==='withdraw'?g.saved:g.amount-g.saved),'المبلغ يتجاوز المتاح للهدف.');
+    return event(op==='withdraw'?'سحب':'ادخار',g.name,n);
+  }
+  if(op==='fx'){amount();need4_(n<=100000,'راجع سعر الدولار.');return {fx:String(n)}}
+  if(op==='backupSetting'){
+    need4_(typeof a.on==='boolean');return {backups:a.on?'on':'off'};
+  }
+  if(op==='setting'){
+    need4_(typeof a.on==='boolean');return {setting:a.on?'on':'off'};
+  }
+  if(op==='wallet'){wallet();return {wallet:w}}
+  if(op==='budget'){if(n!==0)amount();return event('ميزانية','الحد',n,day.slice(0,7))}
+  if(op==='transfer'){
+    wallet();amount();need4_(W.slice(0,3).includes(a.to)&&a.to!==w&&n<=state.balances[w],'راجع المحافظ والمبلغ المتوفر.');
+    return event('تحويل',w,n,a.to);
+  }
+  if(op==='newLoan'||op==='newSub'||op==='newFee'){
+    amount();entry();
+    if(op==='newFee'){
+      need4_(!personal_(name),'اكتب اسم الشغل.');
+      return event('أجر مستحق',name,n);
+    }
+    if(op==='newLoan'){
+      need4_(['لي','علي'].includes(side)&&(!due||date4_(due)),'راجع جهة الدين والتاريخ.');
+      return event('دين '+side,name,n,due);
+    }
+    need4_((a.months===1||a.months===12)&&date4_(due),'اختار تاريخ أول دفعة.');
+    need4_(!state.subs.some(s=>s.name===name&&!s.stopped),'هذا الاشتراك مسجّل بالفعل.');
+    return event(a.months===1?'اشتراك شهري':'اشتراك سنوي',name,n,due);
+  }
+  need4_(Number.isSafeInteger(id)&&id>0);
+  if(op==='subPay'||op==='stopSub'){
+    const s=state.subs.find(x=>x.id===id);
+    need4_(s&&!s.stopped,'الاشتراك متوقف.');
+    if(op==='stopSub')return s.legacy?event('إيقاف التزام',s.name,0):event('وقف اشتراك',s.name,0,String(id));
+    need4_(s.key===a.key&&!s.paid&&s.n===n,'الدفعة مسددة أو موعدها بعده ما وصل.');amount();
+    return cash(-s.n,'اشتراك '+s.name,s.key);
+  }
+  if(op==='loanPay'||op==='feePay'||op==='cancelLoan'||op==='cancelFee'){
+    const loan=op==='loanPay'||op==='cancelLoan',f=(loan?state.loans:state.fees).find(x=>x.id===id);
+    need4_(f&&!f.closed&&f.left>0,'ماكو مبلغ متبقّي.');
+    if(op.startsWith('cancel')){
+      need4_(!f.paid&&!f.legacy,'السجل عنده تسديدات أو قديم.');
+      return event(loan?'إلغاء دين':'إغلاق مستحق',f.name,0,loan?String(id):f.key.slice(4));
+    }
+    amount();need4_(n<=f.left,'المبلغ أكبر من المتبقّي.');
+    return cash(loan&&f.side==='علي'?-n:n,loan?'تسديد '+f.side+' '+f.name:f.name,f.key);
+  }
+  const old=db.rows[id-1];need4_(old,'ما لكيت العملية.');
+  const row=old.slice(),ref=String(row[12]||'');
+  if(op==='edit'){
+    need4_(!row[4]&&!ref&&row[9]!=='USD','احذف الحركة المرتبطة وسجّلها من سجلّها الصحيح.');
+    amount();entry();wallet();need4_(date4_(a.day)&&a.day<=day);
+    row[0]=a.day;row[1]=row[10]=Math.sign(old[1])*n;row[2]=name;row[8]=w;row[6]=category_(name,row[1]);
+  }else{
+    need4_((op==='delete'&&!row[4])||(op==='restore'&&row[4]),'حالة الحركة تغيّرت.');
+    if(op==='restore'&&ref){
+      if(/^(fee|debt):/.test(ref)){
+        const f=[...state.fees,...state.loans].find(x=>x.key===ref);
+        need4_(f&&!f.closed&&f.left>=Math.abs(row[1]),'المبلغ يتجاوز الباقي أو السجل مغلق.');
+      }else need4_(!state.rows.some(x=>!x.deleted&&x.ref===ref),'هاي الدفعة مسددة.');
+    }
+    row[4]=op==='delete'?mid:'';
+  }
+  row[7]=mid;
+  return {index:id-1,row};
+}
+
+function random4_(){return (Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'')}
+function rev4_(db,c,day){
+  const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify([day,c.wallet,c.fx,c.daily,c.backups,db.rows,db.log]),Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(digest);
+}
+function screen4_(c,route){
+  const db=open_(c),today=day_(new Date()),key=random4_();
+  props_().setProperties({access4:key,until4:String(Date.now()+20*60*1000)});
+  const data={model:model4_(db,c,today),revision:rev4_(db,c,today),key,route};
+  const html=APP4.replace('__BOOT__',()=>JSON.stringify(data).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026'));
+  return HtmlService.createHtmlOutput(html).addMetaTag('viewport','width=device-width, initial-scale=1').setTitle('مصاريفي');
+}
+function applyMasarefi(key,revision,action){
+  // google.script.run is public. Only a current one-use write key, issued to
+  // the private chat through a single-use launch link, may modify a record.
+  const p=props_();
+  const valid=()=>typeof key==='string'&&key.length===64&&p.getProperty('access4')===key&&Date.now()<Number(p.getProperty('until4'));
+  if(!valid())throw Error('انتهت الجلسة. افتح الأزرار مرّة ثانية من البوت.');
+  return locked_(()=>{
+    need4_(valid(),'تم استخدام هذا الطلب أو انتهت الجلسة. افتح البوت من جديد.');
+    const c=config_(),stamp=stamp_(new Date()),day=stamp.slice(0,10),db=open_(c);
+    const conflict=rev4_(db,c,day)!==revision;
+    if(!conflict&&action&&action.op!=='refresh'){
+      need4_(!c.pending,'كمّل الطلب المعلّق بتليغرام أو الغِه أولاً.');
+      const mid=4000000000000+db.log.length+db.rows.length;
+      let plan;
+      try{plan=action4_(db,c,action,stamp,mid)}catch(err){return {error:err.message}}
+      // Invalidate before writing. Even after an interrupted response, a retry cannot debit twice.
+      p.setProperty('access4','');
+      if(plan.row)ledgerWrite_(db,plan.index,plan.row);
+      else if(plan.event)event_(db,...plan.event);
+      else if(plan.backups){p.setProperty('backups',plan.backups);c.backups=plan.backups}
+      else if(plan.fx){p.setProperties({fx:plan.fx,quick:''});c.fx=plan.fx}
+      else if(plan.setting){p.setProperty('daily',plan.setting);c.daily=plan.setting}
+      else if(plan.wallet){p.setProperty('wallet',plan.wallet);c.wallet=plan.wallet}
+      SpreadsheetApp.flush();
+    }
+    const next=random4_();
+    p.setProperty('access4',next);
+    return {model:model4_(db,c,day),revision:rev4_(db,c,day),key:next,conflict};
+  });
+}
+function launch4_(c,route){
+  const url=(c.WEB_APP_URL||ScriptApp.getService().getUrl()||'').trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))return send_(c,'تأكد من رابط النشر في WEB_APP_URL.');
+  const ticket=random4_();
+  props_().setProperties({ticket,ticketUntil:String(Date.now()+120000),route4:route});
+  const label={saving:'التوفير',home:'افتح مصاريفي',list:'العمليات',in:'إيداع',out:'صرف',loans:'سجل الديون',subs:'سجل الاشتراكات',fees:'المستحقات',wallets:'المحافظ',reports:'التقارير',settings:'الإعدادات',trash:'المحذوفات',budget:'الميزانية',work:'شغلي'}[route]||'افتح مصاريفي';
+  return api_(c,'sendMessage',{chat_id:c.owner,text:'زر خاص إلك، يفتح مرّة وحدة خلال دقيقتين. لا تشارك الرابط.',protect_content:true,reply_markup:{inline_keyboard:[[{text:label,web_app:{url:url+'?view='+ticket}}]]}});
+}
+function route4_(s){
+  const map={'التوفير':'saving','النسخ':'settings','مصاريفي':'home','الرئيسية':'home','السجل':'list','العمليات':'list','آخر العمليات':'list','صرف':'out','إيداع':'in','ايداع':'in','الديون':'loans','الاشتراكات':'subs','الالتزامات':'subs','مستحقاتي':'fees','المستحقات':'fees','المحافظ':'wallets','التقارير':'reports','الإعدادات':'settings','المحذوفات':'trash','الميزانية':'budget','شغلي':'work','بحث':'list','تراجع':'list'};
+  if(Object.prototype.hasOwnProperty.call(map,s))return map[s];
+  if(/^(حذف|تعديل|استرجاع|تصنيف)( |$)/.test(s))return 'list';
+  if(/^(قبض|إلغاء مستحق|الغاء مستحق)( |$)/.test(s))return 'fees';
+  if(/^تسديد( |$)/.test(s))return 'loans';
+  return '';
+}
+
+const APP4="<!doctype html>\n<html dir=\"rtl\" lang=\"ar\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><meta name=\"referrer\" content=\"no-referrer\"><title>مصاريفي | دفتر الحسابات</title>\n<style>\n*{box-sizing:border-box}body{margin:0;background:#e5ede9;color:#152e2a;font:16px/1.6 Tahoma,Arial,sans-serif;--green:#054e43;--muted:#59716b;--red:#ae3331}button{font:inherit;cursor:pointer;color:inherit;border:none;padding:10px;border-radius:15px;background:#eaf2ee;font-weight:600;min-height:46px;touch-action:manipulation}button:active{transform:scale(.98)}button:focus-visible{outline:3px solid #d39b2d}button:disabled{opacity:.4;cursor:default}button:hover{filter:brightness(.97)}\n.shell{margin:auto;max-width:475px;min-height:100dvh;background:#f6f9f7;position:relative;padding:16px 16px 106px}header,.line,.item,.logo,nav,nav button,.icon,.brand{display:flex;align-items:center}header,.line,.item,nav{justify-content:space-between;gap:6px}.brand{gap:10px;font-size:23px;font-weight:bold}.logo{background:var(--green);border-radius:14px;width:42px;height:42px;justify-content:center}header button,.link{background:none;font-size:14px;color:var(--green);padding:7px}.link{font-weight:600}svg{width:22px;height:22px;vertical-align:middle;flex-shrink:0}.logo svg{width:32px;height:32px}\nsmall,.muted{font-size:13px;font-weight:400;color:var(--muted);display:block}h2,h3,p{margin:0}h2{font-size:20px}h3{font-size:17px}h2 span{font-size:14px}p{font-size:15px}.note{text-align:center;font-size:13px;background:#fcf1d5;color:#725318;margin:14px 0;border-radius:10px;padding:6px}.hero{background:var(--green);border-radius:24px;color:white;padding:20px;position:relative;overflow:hidden}.hero small{color:#c6e7de}.hero .num{font-size:34px;font-weight:bold;line-height:1.35;margin:4px 0 14px}.num span{font-size:17px;color:#ffda82}.hero .line{border-top:1px solid #ffffff3b;padding-top:12px}.hero .line>div{width:50%}.hero .line>div+div{border-right:1px solid #ffffff3b;padding-right:18px}\n.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.grid button{display:flex;align-items:center;justify-content:center;gap:7px}.grid button svg{width:19px}.primary,.income{background:var(--green);color:white}.danger,.expense{background:#fee6df;color:var(--red)}.danger{background:var(--red);color:white}.actions button{padding:13px}.section{margin-top:18px;margin-bottom:9px}.card{background:white;border:1px solid #e2ebe7;border-radius:20px;overflow:hidden}.item{width:100%;text-align:right;background:white;border-radius:0;padding:14px 12px;gap:9px;font-size:15px}.item+.item{border-top:1px solid #edf1ef}.info{flex:1;min-width:0;overflow-wrap:anywhere}.pos{color:#047355}.neg{color:var(--red)}.icon{border-radius:14px;justify-content:center;background:#e1f5ea;min-width:38px;height:38px}.icon.neg{background:#fff0ea}.item>svg{width:16px;color:#73918a}.tag{font-size:12px;color:var(--muted)}.amt{white-space:nowrap;font-size:15px}.empty{padding:25px;text-align:center;color:var(--muted)}nav{position:fixed;bottom:0;right:50%;transform:translateX(50%);background:white;border-top:1px solid #dfeae5;width:min(475px,100%);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:2}nav button{background:transparent;flex-direction:column;font-size:13px;flex:1;padding:8px 4px;color:var(--muted);gap:3px}nav .on,.selected{color:var(--green);background:#dbefe7}dialog{border:none;border-radius:25px 25px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));margin:auto auto 0;background:#fff;color:inherit;max-width:475px;width:100%;max-height:94dvh;box-shadow:0 -15px 50px #1233}dialog::backdrop{background:#051f1cca}dialog .line:first-child{margin-bottom:12px}.close{padding:5px;min-height:36px;width:36px;border-radius:50%}.box{padding:14px 16px;border-radius:16px;background:#f0f6f3;margin:12px 0}.big{font-size:26px;font-weight:bold}.wide{width:100%;margin-top:12px}.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;direction:ltr}.keypad button{font-size:21px;padding:7px;background:#f0f5f2}.chips{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.chips button{flex:1;font-size:14px;padding:6px;white-space:nowrap;background:#f0f4f1;min-height:38px}.chips .selected{color:white;background:var(--green)}.center{text-align:center}.chips .add{color:var(--green);background:#e4f5ec}.quiet{font-size:13px;color:var(--muted);margin-top:13px}.notice{font-size:14px;color:#6f541b;background:#fff3d9;padding:12px;border-radius:12px;margin-bottom:10px}.row{margin:9px 0}.number{font-variant-numeric:tabular-nums;direction:ltr;display:inline-block}.dues{font-size:14px;color:var(--green);line-height:1.7;display:block}.keypad button:last-child{color:var(--red)}.chart{margin-top:7px;border-radius:8px;height:8px;background:#e7efeb;overflow:hidden}.chart div{height:100%;background:#107c66;border-radius:8px}.stat{padding:13px 16px}.stat+.stat{border-top:1px solid #edf1ef}\n@media(min-width:540px){.shell{box-shadow:0 0 35px #00542a12}dialog{border-radius:25px;margin:auto}}\n@media(max-width:355px){.shell{padding-left:10px;padding-right:10px}.item{font-size:14px;padding:12px 8px;gap:6px}.amt{font-size:14px}.hero{padding:16px}}\n\ninput,select{display:block;color:inherit;font:inherit;padding:10px;border:1px solid #b3c9c1;width:100%;border-radius:12px;background:white;margin:6px 0 10px;min-width:0}\nlabel{display:block;margin:10px 0 0;font-size:14px}button{overflow-wrap:anywhere}.icon{min-width:32px}.amt{font-size:14px}.gap{margin-top:10px}.wrap{flex-wrap:wrap}nav{gap:0;padding-inline:2px}nav button{font-size:12px;white-space:nowrap;padding-inline:1px}.chips button{font-size:13px}.warn{color:#a9411c}.history{padding:8px 2px;font-size:14px;border-bottom:1px solid #e5ecea}.card button{white-space:normal}.note.live{background:#e4f1ec;color:#18594a}.green{color:#08634d}.meta{font-size:14px;text-align:center;color:#386458}.num{overflow-wrap:anywhere}.hero .line>div{overflow-wrap:anywhere}dialog{overscroll-behavior:contain}dialog::backdrop{background:#061f1db5}input[type=date]{text-align:center;min-height:46px}small{overflow-wrap:anywhere}bdi{unicode-bidi:isolate}.keypad button{min-height:40px;padding:3px}.keypad{gap:5px}.hero{padding:16px}.section{margin-top:13px}.subhead{font-size:14px;color:#45655c}#toast{position:fixed;width:min(430px,92%);bottom:95px;left:50%;transform:translateX(-50%);z-index:4;background:#183932;color:white;padding:12px;border-radius:12px;text-align:center;pointer-events:none}#toast:empty{display:none}.primary:disabled{background:#abbfb9}button:focus-visible{outline-offset:-3px}.hero .num{font-size:29px}.tag{font-size:13px}.block{display:block}\n</style>\n<div class=\"shell\"><header><div class=\"brand\"><div class=\"logo\"><svg viewBox=\"0 0 32 32\" fill=\"none\" stroke-linecap=\"round\" stroke-width=\"4\"><path stroke=\"white\" d=\"M9 12h14M16 5v14\"/><path stroke=\"#ffda82\" d=\"M9 25h14\"/></svg></div>مصاريفي</div><button id=\"reset\">إعادة التجربة ↺</button></header>\n<div class=\"note\">معاينة تجريبية · ما تأثر على رصيدك الحقيقي</div>\n<div id=\"toast\" role=\"status\"></div><main></main><nav></nav></div><dialog aria-labelledby=\"title\"></dialog>\n<script>\n/* DEMOJS */\nconst $=s=>document.querySelector(s),main=$('main'),modal=$('dialog');\nconst paths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',list:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',work:'M3 7h18v13H3zM8 7V4h8v3M3 11l9 3 9-3M12 12v4',pie:'M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z',plus:'M5 12h14M12 5v14',minus:'M5 12h14',left:'m14 6-6 6 6 6',out:'M5 19 19 5M6 5h13v13',in:'M19 5 5 19M18 19H5V6',close:'M6 6l12 12M6 18 18 6',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',edit:'m4 16 12-12 4 4-12 12-5 1zM14 6l4 4',back:'M9 5l-7 7 7 7h13V5zM12 9l6 6M12 15l6-6'};\nconst icon=n=>'<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\" fill=\"none\"><path d=\"'+paths[n]+'\"/></svg>';\nconst money=n=>'<bdi class=\"number\">'+Math.abs(n).toLocaleString('en-US')+'</bdi> د.ع';\nconst sum=(list,fn)=>list.reduce((s,r)=>s+fn(r),0);\nlet boot=__BOOT__,M=boot.model,tab='',filter=0,limit=30,term='',dateFilter='',period=0,busy=false,timer,draft,amount;\nconst esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst moneyVal=n=>(n<0?'− ':'')+money(n);\nconst signed=n=>'<span class=\"amt '+(n>0?'pos':'neg')+'\"><bdi dir=\"ltr\">'+(n>=0?'+':'−')+Math.abs(n).toLocaleString('en-US')+'</bdi> د.ع</span>';\nconst id=r=>String(r.id).padStart(3,'0'),find=i=>M.rows[i-1],all=()=>M.rows.filter(r=>!r.deleted),day=d=>d===M.day?'اليوم':'<bdi dir=\"ltr\">'+esc(d)+'</bdi>';\nconst button=(s,a,c='')=>'<button type=\"button\" class=\"'+c+'\" onclick=\"'+esc(a)+'\">'+s+'</button>';\nconst primary=(s,a)=>button(s,a,'wide primary'),box=s=>'<div class=\"box\">'+s+'</div>',grid=s=>'<div class=\"grid\">'+s+'</div>';\nconst title=(s,more='')=>'<div class=\"line section\"><h2>'+s+'</h2>'+more+'</div>';\nconst card=(s,txt='ماكو حركات هنا')=>'<div class=\"card\">'+(s||'<div class=\"empty\">'+txt+'</div>')+'</div>';\nconst line=(l,r,c='')=>'<div class=\"line '+c+'\"><span>'+l+'</span><b>'+r+'</b></div>';\nconst tabs=(l,f,i)=>'<div class=\"chips\">'+l.map((s,j)=>button(s,f+'('+j+')',i===j?'selected':'')).join('')+'</div>';\nconst wallets=['كاش','كي كارد','زين كاش'];\nconst goBtn=(s,t,c='')=>button(s,\"go('\"+t+\"')\",c);\nfunction pop(t,html){\n modal.innerHTML='<div class=\"line\"><h2 id=\"title\">'+t+'</h2>'+button(icon('close'),'modal.close()','close')+'</div>'+html;\n modal.querySelector('.close').ariaLabel='إغلاق';\n if(!modal.open)modal.showModal();modal.scrollTop=0\n}\nfunction toast(s){clearTimeout(timer);$('#toast').textContent=s;timer=setTimeout(()=>$('#toast').textContent='',4200)}\nfunction go(t){\n if(busy)return;\n tab=t;filter=period=0;limit=30;term=dateFilter='';modal.close();render();window.scrollTo(0,0)\n}\nfunction submit(a){\n if(busy)return;\n busy=true;\n const old=modal.innerHTML;\n if(!modal.open)modal.showModal();\n modal.innerHTML='<div class=\"empty\">لحظة…</div>';\n const finish=res=>{\n  busy=false;\n  if(res.error){modal.innerHTML=old;modal.insertAdjacentHTML('afterbegin','<div class=\"notice\">'+esc(res.error)+'</div>');modal.scrollTop=0;return}\n  boot=res;M=res.model;modal.close();render();\n  if(res.conflict){pop('تغيّر السجل','حدّثت البيانات، وما نفّذت طلبك. راجع الحركة وجرّب مرّة ثانية.');return}\n  if(a.op==='delete')pop('انحذفت العملية',receipt(find(a.id))+line('رصيدك',moneyVal(M.total))+grid(button('تراجع عن الحذف','restoreNow('+a.id+')')+button('تم','modal.close()','primary')));\n  else toast(({refresh:'تحدّث السجل',restore:'رجعت العملية',stopSub:'توقف الاشتراك',newLoan:'انحفظ الدين بدون تغيير الرصيد',newSub:'انحفظ الاشتراك بدون خصم',newFee:'تم تسجيل الأجر المستحق',loanPay:'تسجّلت الدفعة وتحدّث الرصيد',subPay:'انحفظ دفع الاشتراك'})[a.op]||'تم الحفظ ✓')\n };\n if(boot.demo){try{finish(simulate(a))}catch(e){finish({error:e.message})}return}\n google.script.run.withSuccessHandler(finish).withFailureHandler(()=>{\n   busy=false;pop('تعذّر تأكيد النتيجة','افتح زر جديد من البوت وراجع السجل قبل إعادة المحاولة. إذا عندك طلب معلّق، كمّله أولاً.');\n }).applyMasarefi(boot.key,boot.revision,a)\n}\nmodal.oncancel=e=>{if(busy)e.preventDefault()};\nfunction render(){\n const nav=[['الرئيسية','home','home'],['العمليات','list','list'],['الاشتراكات','subs','pie'],['الديون','loans','work'],['المزيد','more','plus']];\n $('nav').innerHTML=nav.map(([s,k,i])=>goBtn(icon(i)+s,k,(tab===k||(k==='more'&&!nav.some(t=>t[1]===tab)))?'on':'')).join('');\n $('.note').className='note'+(boot.demo?'':' live');\n $('.note').textContent=boot.demo?'تجربة فقط · ما تأثر على حسابك الحقيقي':M.day+' · بتوقيت بغداد';\n $('#reset').textContent=boot.demo?'إعادة التجربة ↺':'تحديث ↻';\n const dueLoans=M.loans.filter(x=>!x.closed&&x.left>0&&x.due&&x.due<=M.day).length,dueSubs=M.subs.filter(x=>!x.stopped&&!x.paid&&x.due<=M.day).length;\n const today=all().filter(x=>x.day===M.day);\n if(tab==='home'){\n  main.innerHTML='<div class=\"hero\"><small>رصيد كل المحافظ</small><div class=\"num\">'+moneyVal(M.total)+'</div><div class=\"line\"><div><small>وارد اليوم</small><b>'+money(sum(today,r=>Math.max(0,r.n)))+'</b></div><div><small>صادر اليوم</small><b>'+money(sum(today,r=>Math.max(0,-r.n)))+'</b></div></div></div><div class=\"grid actions\">'+button(icon('minus')+'صرف','start(-1)','expense')+button(icon('plus')+'إيداع','start(1)','income')+'</div>'+\n  ((dueLoans||dueSubs)?'<div class=\"chips\">'+(dueSubs?goBtn('اشتراكات مستحقة · '+dueSubs,'subs','warn'):'')+(dueLoans?goBtn('ديون حان موعدها · '+dueLoans,'loans','warn'):'')+'</div>':'')+\n  title('آخر العمليات',goBtn('عرض الكل '+icon('left'),'list','link'))+card(all().slice(-5).reverse().map(item).join(''))+'<p class=\"quiet center\">اضغط على العملية للتعديل أو الحذف.</p>';\n }else if(tab==='list'){\n  main.innerHTML=title('العمليات')+tabs(['الكل','صرف','إيداع','المحذوفة'],'setFilter',filter)+\n  '<div class=\"line\"><input aria-label=\"بحث\" placeholder=\"بحث بالاسم\" oninput=\"term=this.value.trim();searchRows()\" value=\"'+esc(term)+'\">'+button(dateFilter||'التاريخ','filterDate()')+'</div><div id=\"results\"></div>';searchRows()\n }else if(['subs','loans','fees'].includes(tab))register();\n else if(tab==='reports'||tab==='work')report();\n else if(tab==='wallets'){\n  main.innerHTML=title('المحافظ')+card(Object.entries(M.balances).map(([k,v])=>line(esc(k),k==='دولار'?esc(v)+' $':moneyVal(v),'stat')).join(''))+title('محفظة الإدخال السريع')+tabs(wallets,'setDefault',wallets.indexOf(M.defaultWallet))+primary('تحويل بين محفظتين','transfer()');\n }else if(tab==='saving'){\n  const g=M.goal;\n  main.innerHTML=title('التوفير')+(g?box('<b>'+esc(g.name)+'</b>'+line('الهدف',money(g.amount))+line('المدّخر',money(g.saved))+line('الباقي',money(g.amount-g.saved))+'<div class=\"chart\"><div style=\"width:'+Math.min(100,g.saved*100/g.amount)+'%\"></div></div>'):'')+\n   (!g||g.saved>=g.amount?primary('هدف جديد','newGoal()'):'')+\n   (g?grid((g.saved<g.amount?button('ادّخر','goalChange(1)'):'')+(g.saved?button('اسحب من التوفير','goalChange(-1)'):'')):'')+'<p class=\"quiet\">مثل سابقاً، التوفير سجل مستقل. ما يغيّر رصيد محافظك.</p>';\n }else if(tab==='settings'||tab==='budget'){\n  main.innerHTML=title('الإعدادات')+box(line('سقف صرف الشهر',M.budget?money(M.budget):'بدون حد'))+button('تحديد الميزانية','budgetStart()','wide')+(M.budget?button('إلغاء الحد','askBudget()','wide'):'')+button(M.daily?'إيقاف الملخص اليومي':'تشغيل الملخص اليومي','toggleDaily()','wide')+button(M.backups?'إيقاف النسخ الأسبوعي':'تشغيل النسخ الأسبوعي','backupSetting()','wide')+button('سعر الدولار · '+(M.fx||'تحديد'),'fxStart()','wide')+goBtn('المحافظ','wallets','wide');\n }else main.innerHTML=title('المزيد')+grid([['المستحقات','fees'],['أرباح شغلي','work'],['التقارير','reports'],['المحافظ','wallets'],['التوفير','saving'],['المحذوفات','trash'],['الإعدادات','settings']].map(([s,t])=>t==='trash'?button(s,'trash()'):goBtn(s,t)).join(''))+box('من أزرار المحادثة تگدر تفتح لوحة التحليل وتطلب ملف السنة والرسوم.');\n}\nfunction newGoal(){pop('هدف ادّخار','<label>اسم الهدف<input id=\"goal\" maxlength=\"60\"></label>'+primary('اختيار المبلغ','goalAmount()'))}\nfunction goalAmount(){if(!$('#goal').value.trim())return;draft={op:'newGoal',name:$('#goal').value.trim()};amount='';pad()}\nfunction goalChange(sign){draft={op:sign===1?'saveGoal':'withdraw',name:M.goal.name,max:sign===1?M.goal.amount-M.goal.saved:M.goal.saved};amount='';pad()}\nfunction backupSetting(){draft={op:'backupSetting',on:!M.backups};confirmAction(M.backups?'توقف النسخ الأسبوعي؟':'تفعّل النسخ الأسبوعي؟','النسخ القديمة تبقى بحساب Google.')}\nfunction fxStart(){draft={op:'fx',name:'قيمة دولار واحد بالدينار'};amount='';pad()}\nfunction setDefault(i){submit({op:'wallet',w:wallets[i]})}\nfunction toggleDaily(){submit({op:'setting',on:!M.daily})}\nfunction budgetStart(){draft={op:'budget'};amount='';pad()}\nfunction askBudget(){draft={op:'budget',n:0};confirmAction('تريد تلغي حد الصرف؟','ما تتغيّر العمليات.')}\nfunction transfer(){draft={op:'transfer',w:wallets[0],to:wallets[1]};amount='';pad()}\nfunction setFilter(i){filter=i;limit=30;render()}\nfunction trash(){go('list');setFilter(3)}\nfunction filterDate(){pop('اختار التاريخ','<input type=\"date\" id=\"date\" value=\"'+(dateFilter||M.day)+'\">'+grid(button('كل التواريخ','setDay(false)')+button('تطبيق','setDay(true)','primary')))}\nfunction setDay(b){dateFilter=b?$('#date').value:'';modal.close();searchRows()}\nfunction searchRows(){\n const records=M.rows.filter(r=>(filter===3?r.deleted:!r.deleted&&(!filter||(filter===1?r.n<0:r.n>0)))&&(!dateFilter||r.day===dateFilter)&&r.name.toLowerCase().includes(term.toLowerCase())).reverse();\n $('#results').innerHTML=card(records.slice(0,limit).map(item).join(''))+(records.length>limit?button('عرض المزيد','limit+=30;searchRows()','wide'):'')\n}\nfunction caption(r){return '<small>'+id(r)+' · '+day(r.day)+' <bdi>'+esc(r.time)+'</bdi> · '+esc(r.w)+'</small>'}\nfunction item(r){return button('<span class=\"icon '+(r.n>0?'pos':'neg')+'\">'+icon(r.n>0?'in':'out')+'</span><span class=\"info\">'+esc(r.name)+caption(r)+'</span>'+signed(r.n)+icon('left'),'details('+r.id+')','item')}\nconst receipt=r=>box(line(esc(r.name),signed(r.n))+caption(r)+(r.usd?'<small>دولار '+esc(r.usd)+'</small>':'')+(r.ref.startsWith('sub:')?'<small>استحقاق '+esc(r.ref.split(':')[2])+'</small>':''));\nfunction details(i){\n const r=find(i);\n let html=receipt(r);\n if(r.deleted)html+=primary('استرجاع العملية','restoreNow('+i+')');\n else{\n if(!r.ref&&!r.usd)html+=grid(button(icon('edit')+'المبلغ','start(0,'+i+')')+button('التصنيف','reclass('+i+')')+button('المحفظة والتاريخ','editDay('+i+')'));\n else html+='<p class=\"quiet\">للتصحيح، احذف الحركة ثم سجّلها من نفس السجل. حذف الدفعة يرجّع الاستحقاق.</p>';\n html+=button(icon('trash')+' حذف العملية','askDelete('+i+')','expense wide');\n }\n pop(r.deleted?'عملية محذوفة':'تفاصيل العملية',html+button('رجوع','modal.close()','wide'))\n}\nfunction askDelete(i){\n const r=find(i);draft={op:'delete',id:i};\n confirmAction('تحذف هالعملية؟',receipt(r)+line('الرصيد بعد الحذف',moneyVal(M.total-r.value))+(r.ref?'<p>راح ينفتح مبلغ الدفعة مرّة ثانية.</p>':''),'تأكيد الحذف',true)\n}\nfunction restoreNow(i){submit({op:'restore',id:i})}\nfunction confirmAction(q,html,label='تأكيد الحفظ',danger=false){\n pop(q,html+grid(button('إلغاء','modal.close()')+button(label,'submit(draft)',danger?'danger':'primary')))\n}\nfunction register(){\n const sub=tab==='subs',debt=tab==='loans',data=M[tab],label=sub?'الاشتراكات':debt?'الديون':'المستحقات';\n const open=data.filter(f=>!f.closed&&!f.stopped&&(sub||f.left>0));\n const filtered=data.filter(f=>sub?(filter?f.stopped:!f.stopped):filter===(debt?3:1)?f.closed||!f.left:!f.closed&&f.left>0&&(!filter||f.side===(filter===1?'لي':'علي')));\n const head=sub?line('المستحق لليوم',money(sum(open.filter(f=>!f.paid&&f.due<=M.day),f=>f.n)))+'<small>أول دفعة غير مسدّدة من كل اشتراك</small>':debt?line('إليّ',money(sum(open.filter(f=>f.side==='لي'),f=>f.left)),'pos')+line('عليّ',money(sum(open.filter(f=>f.side==='علي'),f=>f.left)),'neg'):line('باقي إلك',money(sum(open,f=>f.left)));\n main.innerHTML=title(label,button(icon('plus')+(sub?' اشتراك':debt?' دين':' أجر'),'newRecord()','primary'))+box(head)+tabs(sub?['النشطة','المتوقفة']:debt?['المفتوحة','إليّ','عليّ','المغلقة']:['بانتظار القبض','المغلقة'],'setFilter',filter)+card(filtered.slice().sort((a,b)=>(a.due||'z').localeCompare(b.due||'z')).map(f=>{\n  const overdue=f.due&&f.due<=M.day&&!f.closed&&!f.stopped&&(sub?!f.paid:f.left>0);\n  const summary=f.closed?'ملغى':f.stopped?'متوقف':sub&&f.legacy&&f.paid?'مدفوع لهذا الشهر':!sub&&!f.left?'مسدّد':(overdue?'مستحق · ':'')+(f.due?day(f.due):sub?'':debt?'بدون موعد':day(f.day));\n  return button('<span class=\"info\">'+esc(f.name)+'<small class=\"'+(overdue?'warn':'')+'\">'+(sub?(f.months===1?'شهري':'سنوي')+' · ':debt?(f.side==='لي'?'إليّ':'عليّ')+' · ':'')+summary+'</small></span><span class=\"amt\">'+money(sub||!f.left||f.closed?f.n:f.left)+'</span>'+icon('left'),'record('+f.id+')','item')\n }).join(''),'ماكو سجلات هنا')+'<p class=\"quiet\">التسجيل وحده ما يغيّر الرصيد. من تسجّل دفعة هنا ما تحتاج تدخل نفس المبلغ بالمحادثة.</p>'\n}\nfunction getRecord(i){return M[tab].find(f=>f.id===i)}\nfunction record(i){\n const sub=tab==='subs',loan=tab==='loans',f=getRecord(i),pay=sub||(loan&&f.side==='علي');\n const links=M.rows.filter(r=>sub?(f.legacy?/^\\d{4}-\\d\\d\\|/.test(r.ref)&&r.ref.slice(8)===f.name:r.ref.startsWith('sub:'+i+':')):r.ref===f.key);\n const history=(f.history||[]).map(h=>line(esc(h.type)+' · '+day(h.date),money(h.n),'history')).join('');\n let body=box(line(sub?(f.months===1?'شهرياً':'سنوياً'):loan?(pay?'عليّ':'إليّ'):'قيمة العمل',money(f.n))+\n '<small>تسجّل '+day(f.date||f.day)+'</small>'+(sub?'':line('المسدّد',money(f.paid))+line('الباقي',f.closed?'ملغى':money(f.left)))+\n (f.due&&!f.stopped&&!f.closed&&(sub||f.left)?'<p>'+(f.legacy&&f.paid&&sub?'مدفوع لهذا الشهر':'الاستحقاق · '+day(f.due))+'</p>':''));\n if(!f.closed&&!f.stopped){\n  if(sub){\n   if(!f.paid)body+=primary('تسجيل دفع الاشتراك','payRecord('+i+',true)');\n   else body+='<small>ماكو دفعة مستحقة هسه.</small>';\n   body+=button('إيقاف الاشتراك','closeRecord('+i+')','wide expense');\n  }else if(f.left){\n   body+=grid(button(pay?'تسديد جزء':'قبض جزء','payRecord('+i+',false)')+button(pay?'تسديد الكل':'قبض الكل','payRecord('+i+',true)','primary'));\n   if(!f.paid&&!f.legacy)body+=button('إلغاء السجل','closeRecord('+i+')','wide expense')\n  }\n }\n if(f.legacy&&!sub)body+=title('حركات النسخة السابقة')+history+'<small>ما غيّرت المحفظة.</small>';\n body+=title('سجل الدفعات')+card(links.reverse().map(r=>button('<span class=\"info\">'+(r.deleted?'محذوفة · ':'')+day(r.day)+(r.ref.startsWith('sub:')?'<small>عن '+esc(r.ref.split(':')[2])+'</small>':'')+'</span>'+signed(r.n)+icon('left'),'details('+r.id+')','item')).join(''),'بعد ماكو دفعات بالمحفظة');\n pop(esc(f.name),body)\n}\nfunction closeRecord(i){\n const f=getRecord(i);draft={id:i,op:tab==='subs'?'stopSub':tab==='loans'?'cancelLoan':'cancelFee'};\n confirmAction(tab==='subs'?'توقف الاشتراك؟':'تلغي السجل؟',box(esc(f.name))+'الدفعات السابقة تبقى محفوظة.','تأكيد',true)\n}\nfunction payRecord(i,full){\n const f=getRecord(i);draft={op:tab==='subs'?'subPay':tab==='loans'?'loanPay':'feePay',id:i,key:f.key,name:f.name,w:M.defaultWallet,sign:tab==='subs'||f.side==='علي'?-1:1,max:tab==='subs'?f.n:f.left};\n amount=full?String(draft.max):'';full?review():pad()\n}\nconst catsIn=['تصميم','برمجة','صيانة','تجارة','هدية','شغل آخر'],catsOut=['غداء','بنزين','نقل','تسوق','فواتير','صحة','قهوة','ترفيه'];\nfunction newRecord(){\n const sub=tab==='subs',loan=tab==='loans';\n pop(sub?'اشتراك جديد':loan?'دين جديد':'أجر مستحق',\n '<label>'+(loan?'اسم الشخص':sub?'اسم الاشتراك':'نوع الشغل / اسم المشروع')+'<input id=\"name\" maxlength=\"60\" autocomplete=\"off\"></label>'+\n (loan?'<label>اتجاه الدين<select id=\"side\"><option value=\"لي\">إليّ · أستلم منه</option><option value=\"علي\">عليّ · أدفع له</option></select></label>':'')+\n (sub?'<label>التكرار<select id=\"months\"><option value=\"1\">شهري</option><option value=\"12\">سنوي</option></select></label>':'')+\n (loan||sub?'<label>'+(sub?'تاريخ أول دفعة غير مسدّدة':'موعد التسديد (اختياري)')+'<input id=\"due\" type=\"date\" min=\"2000-01-01\" max=\"2099-12-31\" value=\"'+(sub?M.day:'')+'\"></label>':'')+\n '<p class=\"quiet\">ما راح يتغيّر رصيدك إلا عند تسجيل دفعة.</p><div id=\"err\" class=\"neg\"></div>'+primary('اختيار المبلغ','newAmount()'))\n}\nfunction newAmount(){\n const name=$('#name').value.trim(),due=$('#due')?.value||'';\n if(!name||tab==='subs'&&!due){$('#err').textContent='كمّل الاسم والتاريخ المطلوب.';return}\n draft={name,due,op:tab==='subs'?'newSub':tab==='loans'?'newLoan':'newFee'};\n if(tab==='loans')draft.side=$('#side').value;\n if(tab==='subs')draft.months=Number($('#months').value);\n amount='';pad()\n}\nfunction initEdit(i){\n const r=find(i);draft={op:'edit',id:i,sign:Math.sign(r.n),w:r.w,day:r.day,name:r.name};amount=String(Math.abs(r.n))\n}\nfunction start(sign,i=0){\n if(i)initEdit(i);else draft={op:'add',sign,w:M.defaultWallet,day:M.day};\n amount='';pad()\n}\nfunction editDay(i){initEdit(i);review()}\nfunction reclass(i){initEdit(i);choose()}\nfunction pad(){\n pop(draft.op==='edit'?'عدّل المبلغ':draft.op==='add'?(draft.sign<0?'شكد صرفت؟':'شكد استلمت؟'):'المبلغ بالدينار',\n (draft.name?'<small>'+esc(draft.name)+'</small>':'')+(draft.max?'<small>الباقي '+money(draft.max)+'</small>':'')+\n '<div class=\"box center big\" id=\"amount\"></div><div class=\"chips\">'+[5000,10000,25000,50000].map(n=>button(n.toLocaleString('en-US'),'preset('+n+')','add')).join('')+'</div><div class=\"keypad\">'+[1,2,3,4,5,6,7,8,9,'000',0,'x'].map(n=>button(n==='x'?icon('back'):n,\"digit('\"+n+\"')\")).join('')+'</div><div id=\"err\" class=\"neg\"></div><button id=\"next\" class=\"primary wide\" onclick=\"advance()\">التالي</button>');\n modal.querySelector('.keypad button:last-child').ariaLabel='مسح رقم';refresh()\n}\nfunction preset(n){amount=String(n);refresh()}\nfunction digit(c){amount=(c==='x'?amount.slice(0,-1):amount+c).replace(/^0+/,'').slice(0,12);refresh()}\nfunction refresh(){\n $('#amount').innerHTML=money(Number(amount));const high=draft.max&&Number(amount)>draft.max;\n $('#err').textContent=high?'المبلغ أكبر من المستحق.':'';\n $('#next').disabled=!Number(amount)||!!high\n}\nfunction advance(){if(draft.op==='add'&&!draft.name)choose();else review()}\nfunction fav(){\n const map=new Map();\n for(const r of all().slice().reverse())if(!r.ref&&Math.sign(r.n)===draft.sign)map.set(r.name,(map.get(r.name)||0)+1);\n return [...new Set([...Array.from(map.keys()).sort((a,b)=>map.get(b)-map.get(a)).slice(0,4),...(draft.sign>0?catsIn:catsOut)])]\n}\nfunction choose(){\n pop(draft.sign>0?'شنو مصدر الدخل؟':'شنو سبب الصرف؟',box(money(Number(amount)))+grid(fav().map((s,i)=>button(esc(s),'pick('+i+')')).join(''))+\n '<label>اسم جديد أو نوع الشغل / المشروع<input id=\"custom\" maxlength=\"60\"></label>'+primary('اعتماد الاسم','pick(-1)')+button('رجوع','pad()','wide'))\n}\nfunction pick(i){const name=i<0?$('#custom').value.trim():fav()[i];if(!name)return;draft.name=name;review()}\nfunction setWallet(i){draft.w=wallets[i];review()}\nfunction setTo(i){draft.to=wallets[i];review()}\nfunction review(){\n draft.n=Number(amount);\n const a=draft,record=a.op.startsWith('new'),cash=['add','edit'].includes(a.op),transfer=a.op==='transfer',n=(a.sign||1)*a.n;\n if(record){\n  confirmAction('مراجعة السجل',box(line(esc(a.name),money(a.n))+(a.side?'<p>'+(a.side==='لي'?'إليّ':'عليّ')+'</p>':'')+(a.months?'<p>'+(a.months===1?'شهري':'سنوي')+'</p>':'')+esc(a.due))+'الرصيد ما يتغيّر عند التسجيل.'+button('تغيير المبلغ','pad()','wide'));return\n }\n if(['saveGoal','withdraw','fx'].includes(a.op)){confirmAction(a.op==='fx'?'تحديد سعر الدولار':a.op==='withdraw'?'سحب من التوفير':'إضافة للتوفير',box(money(a.n)));return}\n if(a.op==='budget'){confirmAction('سقف الشهر',box(money(a.n)));return}\n const after=M.total+n-(a.op==='edit'?find(a.id).n:0);\n pop('مراجعة العملية',box(line(transfer?'تحويل داخلي':esc(a.name),transfer?money(a.n):signed(n))+(a.op==='subPay'?'<small>عن '+day(getRecord(a.id).due)+'</small>':''))+\n '<small>'+(transfer?'من':'المحفظة')+'</small>'+tabs(wallets,'setWallet',wallets.indexOf(a.w))+\n (transfer?'<small>إلى</small>'+tabs(wallets,'setTo',wallets.indexOf(a.to)):line('الرصيد بعد الحفظ',moneyVal(after)))+\n (cash?'<label>تاريخ الحركة<input type=\"date\" min=\"2000-01-01\" max=\"'+M.day+'\" value=\"'+esc(a.day)+'\" onchange=\"draft.day=this.value\"></label>':'')+\n (a.op==='subPay'?'<p class=\"quiet\">يسجّل دفعة دفعتها فعلاً. ما يرسل فلوس للشركة.</p>':button('تغيير المبلغ','pad()','wide'))+\n grid(button('إلغاء','modal.close()')+button('تأكيد الحفظ','submit(draft)','primary')))\n}\nfunction setPeriod(i){period=i;render()}\nfunction report(){\n const work=tab==='work',prefix=[M.day,M.day.slice(0,7),M.day.slice(0,4),''][period],records=all().filter(r=>r.day.startsWith(prefix)),map=new Map();\n let income=0,cost=0;\n for(const r of records){\n  let name=r.name;\n  if(work){\n   if((r.ref&&!r.ref.startsWith('fee:'))||/^(شخصي|هدية|هديه|هدايا|قرض|دين|تسديد|استرجاع|تحويل|سلفة|سلفه|إرجاع|ارجاع|مساعدة|تعويض|راتب|راتبي)(?:\\s|$)/.test(name))continue;\n   if(r.n<0&&!name.includes('/')&&!name.startsWith('تكلفة '))continue;\n   name=name.replace(/^تكلفة /,'').replace(/\\s*\\/\\s*/g,' / ');\n  }\n  if(r.n>0)income+=r.n;else cost-=r.n;\n  if(work||r.n<0)map.set(name,(map.get(name)||0)+(work?r.n:-r.n))\n }\n main.innerHTML=title(work?'أرباح شغلي':'تقرير الحركات',work?goBtn('المستحقات','fees','link'):'')+tabs(['اليوم','الشهر','السنة','الكل'],'setPeriod',period)+box(line(work?'المقبوض':'الوارد',money(income))+line(work?'تكاليف':'الصادر',money(cost))+line('الصافي',moneyVal(income-cost)))+title(work?'صافي كل مشروع':'تفاصيل الصرف')+card([...map.entries()].sort((a,b)=>b[1]-a[1]).map(([k,v])=>line(esc(k),moneyVal(v),'stat')).join(''))+'<p class=\"quiet\">'+(work?'الأجور غير المقبوضة بسجل المستحقات.':'يشمل تسديدات الديون. التحويل بين المحافظ ما ينحسب ضمن الوارد والصادر.')+'</p>'\n}\n$('#reset').onclick=()=>boot.demo?pop('نعيد التجربة؟','ترجع بيانات المثال مثل البداية.'+grid(button('إلغاء','modal.close()')+button('إعادة','location.reload()','primary'))):submit({op:'refresh'});\nconst route=boot.route||'home';\nif(route==='trash')trash();\nelse if(route==='in'||route==='out'){go('home');start(route==='in'?1:-1)}\nelse go(route);\n</script></html>\n";
