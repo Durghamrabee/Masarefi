@@ -1,59 +1,56 @@
-# Masarefi · مصاريفي
-
-**A personal Telegram ledger for irregular income and daily spending in Iraq.** Record money in or out, track what is still owed, and see how much you can spend over the next 30 days. V5 runs on Google Apps Script and Google Sheets, with an Arabic interface and Baghdad time.
-
-**بوت تليغرام شخصي للدخل المتغيّر والمصاريف اليومية بالعراق.** سجّل المقبوض والمصروف، وتابع الديون والأجور والاشتراكات، وشوف شكد تگدر تصرف خلال 30 يوم. الإصدار الخامس يشتغل على Google Apps Script وGoogle Sheets بتوقيت بغداد.
-
-[العربية](README.ar.md) · [English guide](docs/USAGE.en.md) · [دليل الاستخدام](docs/USAGE.ar.md) · [All versions / تنزيل كل النسخ](CHANGELOG.md#downloads) · [Tests / الاختبارات](docs/TESTS.md)
-
 <p align="center">
-  <img src="archive/v5/home.png" width="29%" alt="Wallet overview · رصيد المحافظ">
-  <img src="archive/v5/doc-calendar.png" width="29%" alt="Cash calendar · التقويم المالي">
-  <img src="archive/v5/doc-subs.png" width="29%" alt="Subscription costs · تكاليف الاشتراكات">
+  <img src="archive/generated_images/exec-1d676e33-29e3-4c2f-8fb0-0619756e322e.png" width="76" alt="">
+</p>
+<h1 align="center">Masarefi · مصاريفي</h1>
+<p align="center" dir="rtl">سجّل مصاريفك ودخلك على تليغرام، واعرف شكد تگدر تصرف خلال الـ30 يوم الجاية.</p>
+<p align="center">Track income and expenses in Telegram and plan the next 30 days.</p>
+<p align="center">
+  <strong><a href="README.ar.md">العربية</a></strong> &nbsp; · &nbsp;
+  <strong><a href="docs/USAGE.en.md">English guide</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://github.com/Durghamrabee/Masarefi/raw/refs/heads/main/archive/Masarefi-5.zip">V5 ZIP ↓</a></strong> &nbsp; · &nbsp;
+  <a href="CHANGELOG.md#downloads">All versions · كل النسخ</a>
 </p>
 
-*Screenshots and demos use sample data. الصور والمعاينات ببيانات تجريبية.*
+## V5 · ابدأ من هنا
 
-## Start here · ابدأ من هنا
+| Start here | V5 | شنو تحتاج؟ |
+|:---|:---:|---:|
+| Try the interface offline | [HTML](archive/Masarefi-5-demo.html) | جرّب الواجهة بدون ربط |
+| Pair a new bot | [English](docs/USAGE.en.md#pair) · [عربي](docs/USAGE.ar.md#pair) | اربط البوت لأول مرة |
+| Upgrade a paired project | [English](docs/USAGE.en.md#upgrade) · [عربي](docs/USAGE.ar.md#upgrade) | حدّث مشروعك الحالي |
+| Get the source | [Code.gs](apps-script/Code.gs) · [TXT](archive/Masarefi-5.txt) | افتح الكود |
+| Read the illustrated Arabic guide | [PDF](archive/Masarefi-5-Guide.pdf) | اقرأ الدليل المصوّر |
 
-| What you need · المطلوب | File · الملف |
-|---|---|
-| V5 download · حزمة الإصدار الخامس | [ZIP](archive/Masarefi-5.zip) |
-| Source for an already paired project · كود مشروع مربوط سابقاً | [Code.gs](apps-script/Code.gs) · [TXT](archive/Masarefi-5.txt) |
-| First-time pairing · أول ربط للبوت | [Floosi Mobile](archive/Floosi-Mobile.txt) |
-| Illustrated Arabic guide · دليل مصوّر بالعربي | [7-page PDF](archive/Masarefi-5-Guide.pdf) |
-| Offline demo · معاينة محلية | [Download HTML](https://raw.githubusercontent.com/Durghamrabee/Masarefi/main/archive/Masarefi-5-demo.html) |
-| All preserved files · فهرس كل الملفات | [Archive index](docs/FILES.md) · [SHA-256](SHA256SUMS) |
+<p align="center">
+  <img src="archive/v5/home.png" width="30%" alt="Wallet overview · رصيد المحافظ">
+  <img src="archive/v5/doc-available.png" width="30%" alt="30-day plan · المتاح للصرف">
+  <img src="archive/v5/doc-calendar.png" width="30%" alt="Cash calendar · التقويم المالي">
+</p>
+<p align="center"><em>Sample data · بيانات تجريبية</em></p>
 
-Download the demo and open it in a browser. Nothing is sent to a bot. For a live installation, use the [English steps](docs/USAGE.en.md) or [الخطوات بالعربي](docs/USAGE.ar.md). **V5 expects a paired project.** Keep the token in your private Script Properties. Never upload tokens, pairing URLs, spreadsheets or backups here.
+To try the demo, download the HTML file and open it in a browser. The live bot uses Google Apps Script and Google Sheets, with an Iraqi Arabic interface and Baghdad time. For a new installation, pair [Floosi Mobile](archive/Floosi-Mobile.txt) first, then install V5 in the same project.
 
-نزّل المعاينة وافتحها بالمتصفح. حتى تشغّل البوت فعلياً، اتبع [خطوات الربط والتحديث](docs/USAGE.ar.md). **نسخة V5 تحتاج مشروع مربوط مسبقاً.** خَلِّ التوكن بخصائص مشروعك الخاص، ولا تنشر روابط الربط أو الجدول أو النسخ الاحتياطية.
+<p dir="rtl">للتجربة، نزّل ملف المعاينة وافتحه بالمتصفح. البوت يشتغل على Google Apps Script وGoogle Sheets بواجهة عراقية وتوقيت بغداد. إذا أول مرة تستخدمه، اربط <a href="archive/Floosi-Mobile.txt">فلوسي للهاتف</a> وبعدين ثبّت V5 بنفس المشروع.</p>
 
 ## Everyday use · الاستخدام اليومي
 
-| Input or button | Result | النتيجة |
-|---|---|---|
-| `-5000` | Prompts for an expense reason | يسألك عن سبب الصرف |
-| `+150000 تصميم / متجر` | Records income under a project | يسجّل دخل المشروع |
-| `-25000 تصميم / متجر` | Records a project cost, leaving 125,000 IQD net in this example | يسجّل التكلفة ويبقى صافي المشروع 125 ألف دينار |
-| العمليات | Edit, delete or restore an entry | اختَر العملية للتعديل أو الحذف أو الاسترجاع |
-| مستحقاتي | Collect a partial or full fee | قبض جزء أو كل أجر الشغل |
-| المتاح للصرف | See the 30-day plan after reserves | يعرض المتاح بعد الحجز |
+| Telegram | English | بالعراقي |
+|:---|:---|---:|
+| `-5000` | Choose a reason for the expense | اختَر سبب الصرف |
+| `+150000 تصميم / متجر` | Record a project payment | سجّل دفعة من مشروع المتجر |
+| `-25000 تصميم / متجر` | Record a cost. Net income is 125,000 IQD | سجّل التكلفة. الصافي 125 ألف دينار |
+| مستحقاتي | Record a partial or full payment | سجّل قبض جزء من الأجر أو كلّه |
+| العمليات | Edit, delete or restore a record | عدّل حركة أو احذفها أو رجّعها |
 
-**Record a linked payment once.** When you use a payment button, the wallet is updated. A second signed message would duplicate the movement. Payments here are records of transactions you have already made.
+**Record each payment once.** Payment buttons update the wallet. Keep tokens, pairing links and personal spreadsheets private.
 
-**سجّل الدفعة مرة وحدة.** أزرار القبض والتسديد تحدّث المحفظة. لا تكرر نفس الدفعة برسالة ثانية. البوت يسجّل دفعاتك وما ينفّذ تحويلات مصرفية.
+<p dir="rtl"><strong>سجّل الدفعة مرة وحدة.</strong> زر القبض أو التسديد يحدّث المحفظة. خلِّ التوكن وروابط الربط والجداول الشخصية عندك.</p>
 
-## Project history · تاريخ المشروع
+## Archive · الأرشيف
 
-The [release timeline](CHANGELOG.md) starts with the Python and SQLite bot, follows both early Apps Script variants and the button prototype, and ends at V5. The archive preserves original names, code, ZIPs, guides, screenshots, design files, build scripts and tests. The Git commits reconstruct the available snapshots in order. Their dates reflect the import.
-
-[سجل التغييرات](CHANGELOG.md) يبدأ من «فلوسي» ببايثون وSQLite، ويمر بنسختَي غوغل والهاتف ونموذج الأزرار، لحد V5. الملفات الأصلية محفوظة بأسمائها. رُتّبت نسخ الكود المتوفرة بتسلسل التطوير، وتواريخ Git تخص رفع الأرشيف.
-
-```sh
-python3 tools/check.py
-python3 tools/rebuild.py
-git log --oneline -- apps-script/Code.gs
-```
-
-[Verification instructions and results · خطوات الفحص والنتائج](docs/TESTS.md)
+| English | بالعربي |
+|:---|---:|
+| [Ten stages from Floosi to V5](CHANGELOG.md#downloads) | [الإصدارات والتعديلات](CHANGELOG.md#downloads) |
+| [143 original files by version](docs/FILES.md) | [فهرس الملفات حسب الإصدار](docs/FILES.md) |
+| [Test results](docs/TESTS.md) · [Rebuild steps](docs/TESTS.md#rebuild) | [نتائج التجارب](docs/TESTS.md) · [إعادة البناء](docs/TESTS.md#rebuild) |
+| [Download the full repository](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip) | [المستودع الكامل مع الأدلة والاختبارات](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip) |

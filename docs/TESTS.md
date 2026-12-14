@@ -2,11 +2,9 @@
 
 [Home](../README.md) · [سجل التعديلات](../CHANGELOG.md) · [Run log / سجل التشغيل](verification.txt) · [Checksums / البصمات](../SHA256SUMS)
 
-## Reported use · التجربة الفعلية
+[Summary · النتائج](#results) &nbsp; · &nbsp; [Live use · الاستخدام الفعلي](#live) &nbsp; · &nbsp; [Coverage · تفاصيل الفحوص](#coverage) &nbsp; · &nbsp; [Run locally · إعادة الفحص](#rebuild)
 
-The project owner reported successful operation across the releases. During the switch from polling to a webhook, one Telegram speed check reported **58 seconds** with polling and another reported **2 seconds** with the webhook. These are individual observations of time to **start processing**, excluding delivery of the reply. They are not averages or a guarantee.
-
-أفاد صاحب المشروع بنجاح الإصدارات. عند الانتقال من الفحص الدوري إلى الاستقبال المباشر، سجّل البوت **58 ثانية** في تجربة الفحص الدوري و**ثانيتين** في تجربة Webhook. القياس من إرسال الرسالة إلى **بداية المعالجة**، وما يشمل توصيل الرد. هذي قراءات فردية وتختلف حسب ظروف الخدمة.
+<a id="results"></a>
 
 ## Archive verification · فحص الأرشيف
 
@@ -26,6 +24,16 @@ The project owner reported successful operation across the releases. During the 
 The rerun used sample data and local simulations. Live Telegram delivery and Google deployments were outside the test.
 
 استخدمنا بيانات تجريبية ومحاكاة محلية. ما شمل الفحص إرسال رسائل فعلية عبر تليغرام أو النشر على غوغل.
+
+<a id="live"></a>
+
+## Reported use · التجربة الفعلية
+
+The project owner reported successful operation across the releases. During the switch from polling to a webhook, one Telegram speed check reported **58 seconds** with polling and another reported **2 seconds** with the webhook. These are individual observations of time to **start processing**, excluding delivery of the reply. They are not averages or a guarantee.
+
+أفاد صاحب المشروع بنجاح الإصدارات. عند الانتقال من الفحص الدوري إلى الاستقبال المباشر، سجّل البوت **58 ثانية** في تجربة الفحص الدوري و**ثانيتين** في تجربة Webhook. القياس من إرسال الرسالة إلى **بداية المعالجة**، وما يشمل توصيل الرد. هذي قراءات فردية وتختلف حسب ظروف الخدمة.
+
+<a id="coverage"></a>
 
 ## Reproduced checks · الفحوص المعادة
 
@@ -51,7 +59,9 @@ With IQD 1,000,000 in wallets, IQD 100,000 in unpaid subscriptions, IQD 200,000 
 
 عند وجود مليون دينار بالمحافظ و100 ألف اشتراكات و200 ألف ديون عليك و150 ألف توفير، المتاح **550 ألف دينار** وحصة اليوم **18,333 دينار**. سداد 80 ألف من دين محجوز ينقص المحفظة والدين بنفس المقدار، ويبقى المتاح ثابت.
 
-### Reproduce · إعادة الفحص
+<a id="rebuild"></a>
+
+## Reproduce · إعادة الفحص
 
 From the repository root, use Python 3.12 and Node.js 24 or equivalent compatible versions. The core suite and rebuild need no API keys or third-party Python packages. Checkouts should preserve original bytes.
 
