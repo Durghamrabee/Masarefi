@@ -4,7 +4,7 @@
 
 **بوت تليغرام شخصي للدخل المتغيّر والمصاريف اليومية بالعراق.** سجّل المقبوض والمصروف، وتابع الديون والأجور والاشتراكات، وشوف شكد تگدر تصرف خلال 30 يوم. الإصدار الخامس يشتغل على Google Apps Script وGoogle Sheets بتوقيت بغداد.
 
-[العربية](README.ar.md) · [English guide](docs/USAGE.en.md) · [دليل الاستخدام](docs/USAGE.ar.md) · [History / الإصدارات](CHANGELOG.md) · [Tests / الاختبارات](docs/TESTS.md)
+[العربية](README.ar.md) · [English guide](docs/USAGE.en.md) · [دليل الاستخدام](docs/USAGE.ar.md) · [All versions / تنزيل كل النسخ](CHANGELOG.md#downloads) · [Tests / الاختبارات](docs/TESTS.md)
 
 <p align="center">
   <img src="archive/v5/home.png" width="29%" alt="Wallet overview · رصيد المحافظ">

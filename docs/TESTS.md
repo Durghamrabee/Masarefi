@@ -8,6 +8,25 @@ The project owner reported successful operation across the releases. During the 
 
 أفاد صاحب المشروع بنجاح الإصدارات. عند الانتقال من الفحص الدوري إلى الاستقبال المباشر، سجّل البوت **58 ثانية** في تجربة الفحص الدوري و**ثانيتين** في تجربة Webhook. القياس من إرسال الرسالة إلى **بداية المعالجة**، وما يشمل توصيل الرد. هذي قراءات فردية وتختلف حسب ظروف الخدمة.
 
+## Archive verification · فحص الأرشيف
+
+**2026-12-14** · We checked the [ten Git tags](../CHANGELOG.md#downloads) against their original commits and reran the offline tests on [3347647](https://github.com/Durghamrabee/Masarefi/commit/334764730d3b4552975f753e13f68ed8547ad0c8). Each tag points to the intended snapshot. The eight versions of `apps-script/Code.gs` match their archived text files byte for byte.
+
+**14 كانون الأول 2026** · طابقنا [الوسوم العشرة](../CHANGELOG.md#downloads) مع مراحل المشروع وأعدنا الاختبارات المحلية على النسخة [3347647](https://github.com/Durghamrabee/Masarefi/commit/334764730d3b4552975f753e13f68ed8547ad0c8). يشير كل وسم إلى المرحلة الصحيحة، وتتطابق نسخ `apps-script/Code.gs` الثماني مع ملفاتها النصية المؤرشفة بايتاً ببايت.
+
+| Check | Result | الفحص والنتيجة |
+|---|---|---|
+| File inventory and SHA-256 | All 143 indexed files matched | تطابقت أسماء الملفات الـ143 وبصماتها مع الفهرس وسجل البصمات |
+| Packages | 7 ZIPs and 1 PYZ passed | اجتازت الحزم السبع وملف بايثون التنفيذي فحص السلامة |
+| Python | 14 tests passed from source and again from PYZ | نجحت الاختبارات الـ14 من المصدر ثم من الملف التنفيذي |
+| Apps Script | All 8 passed syntax checks and simulations | نجحت فحوص الصياغة والمحاكاة للنسخ الثماني |
+| Chromium | V3.2, Buttons, V4 and V5 passed | نجحت اختبارات الواجهات الأربع على قياسات الهاتف والحاسوب |
+| Rebuild | 5 scripts and 2 demos matched exactly | تطابقت خمسة سكريبتات ومعاينتان مع الملفات الأصلية بعد إعادة البناء |
+
+The rerun used sample data and local simulations. Live Telegram delivery and Google deployments were outside the test.
+
+استخدمنا بيانات تجريبية ومحاكاة محلية. ما شمل الفحص إرسال رسائل فعلية عبر تليغرام أو النشر على غوغل.
+
 ## Reproduced checks · الفحوص المعادة
 
 All rows below passed during the archive import using synthetic data. The checks did not use a live bot token, access a personal spreadsheet or deploy to Google.
