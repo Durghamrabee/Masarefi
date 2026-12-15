@@ -21,9 +21,7 @@ jobs:
         with:
           channel: stable
       - name: Generate Android platform
-        run: |
-          flutter create --platforms=android --org com.durghamrabee --project-name masarefi --no-pub .
-          sed -i 's/android:label="masarefi"/android:label="مصاريفي"/' android/app/src/main/AndroidManifest.xml
+        run: bash scripts/bootstrap_android.sh
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test

@@ -13,13 +13,13 @@
 ## بناء محلي
 من داخل android-app باستخدام Flutter stable:
 ```sh
-flutter create --platforms=android --org com.durghamrabee --project-name masarefi .
+bash scripts/bootstrap_android.sh
 flutter pub get
 flutter analyze
 flutter test
 flutter build apk --debug
 ```
-ملف APK: build/app/outputs/flutter-apk/app-debug.apk. استخدم نسخة تطوير فقط، واحتفظ بنسخة منفصلة من بيانات V5. مجلد Android المولّد غير محفوظ في هذا الفرع؛ يلزم توليده قبل البناء. اسم العرض الافتراضي قد يكون masarefi إلى أن تضبط AndroidManifest.xml.
+ملف APK: build/app/outputs/flutter-apk/app-debug.apk. استخدم نسخة تطوير فقط، واحتفظ بنسخة منفصلة من بيانات V5. مجلد Android المولّد غير محفوظ في هذا الفرع؛ يلزم توليده قبل البناء. سكريبت التوليد يضبط اسم العرض ويعطل Android Auto Backup. يحتاج Bash وPython 3؛ على Windows استخدم Git Bash مع Python. لا يغيّر ملفات Dart أو الاختبارات.
 
 ## خطة الترحيل
 تصدير خاص للورقتين "سجل فلوسي" و"حركات مصاريفي V2" مع الحفاظ على ترتيب الصفوف وروابط الدفعات. بناء importer تجريبي يطابق الأرصدة والمستحقات وحالات الحذف قبل اعتماد البيانات. لا ترفع البيانات الفعلية أو رموز الربط إلى المستودع العام.
