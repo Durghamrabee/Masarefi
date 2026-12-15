@@ -21,6 +21,16 @@ void main(){
     expect(await NativeTools.screenshotsAllowed(),false);
     expect(await NativeTools.setScreenshotsAllowed(true),true);
     expect(await NativeTools.screenshotsAllowed(),true);
+    // Exercise native Arabic report pagination and render its first/last page.
+    List<List<Object?>> reportRows(int n,{bool fees=false})=>[
+      ['التاريخ','الوصف','التصنيف','المحفظة','إلى محفظة','نوع الحركة','المبلغ بالدينار','العمولة بالدينار'],
+      for(var i=0;i<n;i++) ['2026-11-15',i%3==0?'وصف عربي طويل للتأكد من التفاف النص داخل الخلية بشكل واضح':'صرف تجريبي $i','مواصلات','نقدي',fees&&i==0?'محفظة ثانية':'',fees&&i==0?'تحويل':'صرف',1500,fees&&i==0?250:0],
+      ['إجمالي الدخل','','','','','',0,0],
+      ['إجمالي الصرف','','','','','',n*1500-(fees&&n>0?1250:0),0],
+    ];
+    expect(await NativeTools.reportPageCount('2026-11',reportRows(0)),1);
+    expect(await NativeTools.reportPageCount('2026-11',reportRows(13)),1);
+    expect(await NativeTools.reportPageCount('2026-11',reportRows(95,fees:true)),greaterThan(1));
     final root=await getDatabasesPath();
     final old=p.join(root,'masarefi.db');
     final encrypted=p.join(root,'masarefi-encrypted.db');

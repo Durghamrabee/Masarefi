@@ -40,37 +40,6 @@ object ReportWriter {
         }
         return out.toByteArray()
     }
-    fun pdf(month: String, rows: List<List<Any?>>): ByteArray {
-        val doc = PdfDocument()
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 12f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
-        val body = rows.drop(1).map { row ->
-            val values = row.map { it?.toString() ?: "" }
-            values.filter { it.isNotEmpty() }.joinToString("  |  ")
-        }
-        var index = 0
-        var pageNumber = 1
-        try {
-            do {
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber++).create())
-                val canvas = page.canvas
-                paint.textSize = 19f
-                canvas.drawText("مصاريفي  -  $month", 32f, 40f, paint)
-                paint.textSize = 12f
-                var y = 60f
-                while (index < body.size) {
-                    val line = body[index].take(1500)
-                    @Suppress("DEPRECATION")
-                    val layout = StaticLayout(line, paint, 531, Layout.Alignment.ALIGN_OPPOSITE, 1.15f, 0f, false)
-                    if (y + layout.height + 10 > 812 && y > 60) break
-                    canvas.save(); canvas.translate(32f, y); layout.draw(canvas); canvas.restore()
-                    y += layout.height + 12
-                    index++
-                }
-                doc.finishPage(page)
-            } while (index < body.size)
-            val out = ByteArrayOutputStream()
-            doc.writeTo(out)
-            return out.toByteArray()
-        } finally { doc.close() }
-    }
+
+    fun pdf(month: String, rows: List<List<Any?>>): ByteArray = FinancialPdf.create(month, rows)
 }

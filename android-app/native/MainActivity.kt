@@ -163,6 +163,33 @@ class MainActivity : FlutterActivity() {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "image/*"
                     }, 105, result)
+                    "reportPageCount" -> {
+                        // Local validation of the same PDF generator used for export.
+                        try {
+                            val month = call.argument<String>("month") ?: error("Month")
+                            val rows = call.argument<List<List<Any?>>>("rows") ?: error("Rows")
+                            require(rows.size <= 20000 && rows.all { it.size == 8 })
+                            val tmp = java.io.File.createTempFile("report-check-", ".pdf", cacheDir)
+                            try {
+                                tmp.writeBytes(ReportWriter.pdf(month, rows))
+                                val fd = android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                                android.graphics.pdf.PdfRenderer(fd).use { renderer ->
+                                    val count = renderer.pageCount
+                                    require(count > 0)
+                                    for (index in listOf(0, count - 1).distinct()) {
+                                        renderer.openPage(index).use { page ->
+                                            require(page.width == 595 && page.height == 842)
+                                            val bitmap = android.graphics.Bitmap.createBitmap(page.width, page.height, android.graphics.Bitmap.Config.ARGB_8888)
+                                            try {
+                                                page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                            } finally { bitmap.recycle() }
+                                        }
+                                    }
+                                    result.success(count)
+                                }
+                            } finally { tmp.delete() }
+                        } catch (e: Exception) { result.error("REPORT", "Could not validate report", null) }
+                    }
                     "exportReport" -> {
                         try {
                             val format = call.argument<String>("format") ?: error("Format")

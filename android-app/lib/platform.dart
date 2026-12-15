@@ -7,6 +7,8 @@ class NativeTools {
   static Future<String?> importBackup()=>channel.invokeMethod<String>('importBackup');
   static Future<bool> setNotifications(bool enabled)=>_bool('notifications',enabled);
   static Future<String?> pickReceipt()=>channel.invokeMethod<String>('pickReceipt');
+  static Future<int> reportPageCount(String month,List<List<Object?>> rows)async=>
+    (await channel.invokeMethod<int>('reportPageCount',{'month':month,'rows':rows}))!;
   static Future<bool> exportReport(String format,String month,List<List<Object?>> rows)=>_bool('exportReport',{'format':format,'month':month,'rows':rows});
   static Future<String> encryptBackup(String data,String password)async=>
     (await channel.invokeMethod<String>('encryptBackup',{'data':data,'password':password}))!;
