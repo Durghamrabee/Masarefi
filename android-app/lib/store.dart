@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'finance.dart';
 import 'planning.dart';
 import 'extras.dart';
+import 'foreign.dart';
 
 class Store {
   final Database db;
@@ -172,7 +173,7 @@ class Store {
     for(final name in backupTables){data[name]=await tx.query(name);}
     return jsonEncode(data);
   });
-  Future<void> restoreBackup(String raw) async {
+  Future<void> restoreBackup(String raw,{bool requireEmpty=false}) async {
     final value=jsonDecode(raw);
     if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || ![2,3].contains(value['version'])) {
       throw const FormatException('Unsupported backup');
@@ -187,6 +188,9 @@ class Store {
     for(final e in data['entries']!){Entry.fromMap(e);}
     for(final c in data['commitments']!){Commitment.fromMap(c);}
     await db.transaction((tx) async {
+      if(requireEmpty){
+        if((await tx.query('entries',limit:1)).isNotEmpty||(await tx.query('commitments',limit:1)).isNotEmpty||(await tx.query('settings',limit:1)).isNotEmpty)throw StateError('Import only into empty ledger');
+      }
       for(final name in backupTables.reversed){await tx.delete(name);}
       for(final name in backupTables){
         for(final row in data[name]!){await tx.insert(name,row);}
@@ -209,6 +213,7 @@ class Store {
       }
       final settingsRows=await tx.query('settings');
       final settingsMap={for(final row in settingsRows)row['key'] as String:row['value'] as String};
+      ForeignBook.decode(settingsMap['fxBook']);
       final extra=ExtraState.decode(settingsMap['extras']);
       final ids=(await tx.query('wallets')).map((r)=>r['id']).toSet();
       if(extra.templates.any((t)=>!ids.contains(t.wallet)))throw const FormatException('Missing template wallet');
@@ -222,6 +227,13 @@ class Store {
           if(v==null||v<0||v>1000000000000)throw const FormatException('Invalid reserve');
         }
       }
+    });
+  }
+  Future<void> saveForeign(ForeignBook book,String? expected)async{
+    await db.transaction((tx)async{
+      final old=await tx.query('settings',where:'key=?',whereArgs:['fxBook']);
+      if((old.isEmpty?null:old.single['value'])!=expected)throw StateError('Currency ledger changed');
+      await tx.insert('settings',{'key':'fxBook','value':book.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
   Future<void> saveExtras(ExtraState state,String? expected)async{

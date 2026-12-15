@@ -8,6 +8,8 @@ import 'platform.dart';
 import 'calendar_page.dart';
 import 'extras.dart';
 import 'extras_page.dart';
+import 'foreign.dart';
+import 'foreign_page.dart';
 import 'dart:convert';
 
 final appearance=ValueNotifier<(ThemeMode,Color)>((ThemeMode.system,const Color(0xff08473b)));
@@ -125,6 +127,33 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   Future<String?> backupPassword(bool confirm)async{
     return showDialog<String>(context:context,builder:(_)=>BackupPasswordDialog(confirm:confirm));
+  }
+  ForeignBook get foreign=>ForeignBook.decode(settings['fxBook']);
+  Future<void> editForeign(String operation,[ForeignWallet? w])async{
+    if(busy)return;
+    final book=foreign;
+    final value=await showDialog<ForeignWallet>(context:context,builder:(_)=>ForeignEditor(
+      wallet:w,operation:operation,existing:book.wallets.map((x)=>x.code).toSet()));
+    if(value!=null&&mounted)await mutate(()=>store!.saveForeign(book.withWallet(value),settings['fxBook']));
+  }
+  Future<void> importV5()async{
+    if(busy)return;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ترحيل من البوت القديم'),
+      content:const Text('يعمل في سجل فارغ فقط. ينقل الأرصدة والمستحقات المفتوحة وحجز الادخار. يبقى تاريخ العمليات السابق في ملف التصدير؛ احتفظ به ولا تسجل نفس الدفعة مرتين.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('اختيار ملف الترحيل'))]));
+    if(ok!=true||!mounted)return;
+    setState(()=>busy=true);
+    try{
+      final raw=await NativeTools.importBackup();
+      if(raw==null)return;
+      final data=migrateV5Snapshot(raw);
+      await store!.restoreBackup(data,requireEmpty:true);
+      await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم ترحيل الأرصدة بعد مطابقتها')));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر الترحيل؛ تحقق من الملف وأن السجل فارغ. لم يُستبدل السجل عند فشل التحقق.')));}
+    finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> backup(bool restore,{bool encrypted=false})async{
     if(busy)return;
@@ -452,6 +481,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة غير مشفرة'),onTap:busy?null:()=>backup(false)),
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
             const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),
+            ListTile(leading:const Icon(Icons.move_to_inbox),title:const Text('ترحيل الأرصدة من البوت V5'),onTap:busy?null:importV5),
             const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
             ListTile(title:const Text('المظهر'),trailing:DropdownButton<ThemeMode>(value:appearance.value.$1,items:const [
               DropdownMenuItem(value:ThemeMode.system,child:Text('النظام')),
@@ -466,7 +496,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               value:settings['widgetBalance']=='on',onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('widgetBalance',v?'on':'off'))),
           ],
           if (page == 0) ...[
-            summary('رصيدي الكلي', balance, Icons.account_balance_wallet),
+            summary('رصيدي بالدينار العراقي', balance, Icons.account_balance_wallet),
+            if(foreign.wallets.isNotEmpty)summary('إجمالي الأرصدة مع تقييم العملات',balance+foreign.value,Icons.currency_exchange),
             summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
             summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
             if(alerts.isNotEmpty || plan.available<0 || spendingAlert) Card(child:ListTile(
@@ -513,6 +544,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             for(final w in wallets.entries) summary(w.value, bal[w.key] ?? 0, Icons.wallet),
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'opening'),child:const Text('إدخال رصيد افتتاحي')),
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'adjustment'),child:const Text('تسوية الرصيد بالفرق (+ أو −)')),
+            const Divider(),Text('العملات الأجنبية',style:Theme.of(context).textTheme.titleLarge),
+            const Text('أسعار الصرف تدخل يدوياً. قيمة العملات لا تدخل المتاح بالدينار قبل تحويلها فعلياً؛ سجل الصرف الأجنبي منفصل.'),
+            if(foreign.wallets.length<currencyNames.length)OutlinedButton.icon(onPressed:busy?null:()=>editForeign('new'),icon:const Icon(Icons.add),label:const Text('إضافة عملة')),
+            for(final w in foreign.wallets)Card(child:ExpansionTile(
+              title:Text(currencyNames[w.code]!),subtitle:Text('${minorText(w.balance)} · تقييم ${money(w.value)}'),
+              children:[
+                ListTile(title:const Text('سعر الصرف اليدوي'),trailing:Text(money(w.rate)),onTap:busy?null:()=>editForeign('rate',w)),
+                Wrap(spacing:8,children:[
+                  FilledButton(onPressed:busy?null:()=>editForeign('in',w),child:const Text('إيداع')),
+                  OutlinedButton(onPressed:busy?null:()=>editForeign('out',w),child:const Text('صرف')),
+                ]),
+                for(final move in w.moves.reversed)ListTile(title:Text(move.note),subtitle:Text('${move.day} · سعر ${money(move.rate)}'),trailing:Text(minorText(move.minor))),
+              ])),
             const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
             FilledButton.icon(onPressed:busy || wallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
@@ -575,7 +619,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             const InstallmentCalculator(),
             const Divider(),ListTile(title:const Text('الأصول غير النقدية'),trailing:const Icon(Icons.add),onTap:busy?null:editAsset),
             for(final a in extras.assets.entries)ListTile(title:Text(a.key),trailing:Text(money(a.value))),
-            summary('صافي الثروة التقديري',balance+extras.assets.values.fold<int>(0,(s,n)=>s+n)+
+            summary('صافي الثروة التقديري',balance+foreign.value+extras.assets.values.fold<int>(0,(s,n)=>s+n)+
               commitments.where((c)=>!c.archived&&(c.kind==CommitmentKind.receivable||c.kind==CommitmentKind.fee))
                 .fold<int>(0,(s,c)=>s+remaining(c,payments,periodAt(c,0)))-
               commitments.where((c)=>!c.archived&&c.kind==CommitmentKind.payable)
