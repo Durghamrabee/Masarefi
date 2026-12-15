@@ -6,6 +6,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,6 +30,16 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 when (call.method) {
+                    "notifications" -> {
+                        val enabled = call.arguments == true
+                        if (enabled && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            pending = result
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 104)
+                        } else {
+                            ReminderReceiver.setEnabled(this, enabled)
+                            result.success(true)
+                        }
+                    }
                     "deviceSecure" -> result.success(keyguard.isDeviceSecure)
                     "lockEnabled" -> result.success(prefs.getBoolean("lock", false))
                     "setLock" -> {
@@ -64,6 +76,16 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 104) return
+        val result = pending ?: return
+        pending = null
+        val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (ok) ReminderReceiver.setEnabled(this, true)
+        result.success(ok)
     }
 
     private fun launch(intent: Intent, code: Int, result: MethodChannel.Result) {

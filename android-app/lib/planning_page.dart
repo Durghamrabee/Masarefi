@@ -100,3 +100,29 @@ class _SettingsInputState extends State<SettingsInput>{
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:()=>Navigator.pop(context,controller.text.trim()),child:const Text('حفظ'))]);
 }
+
+class AllocationDialog extends StatefulWidget {
+  final List<int> values;
+  const AllocationDialog({super.key,required this.values});
+  @override
+  State<AllocationDialog> createState()=>_AllocationDialogState();
+}
+class _AllocationDialogState extends State<AllocationDialog>{
+  late final fields=widget.values.map((n)=>TextEditingController(text:'$n')).toList();
+  String? error;
+  @override
+  void dispose(){for(final f in fields){f.dispose();}super.dispose();}
+  @override
+  Widget build(BuildContext context)=>AlertDialog(title:const Text('نسب توزيع الدخل'),
+    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      for(var i=0;i<4;i++)TextField(controller:fields[i],keyboardType:TextInputType.number,
+        decoration:InputDecoration(labelText:['المصاريف %','التوفير %','العمل %','الطوارئ %'][i])),
+      if(error!=null)Text(error!),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+      FilledButton(onPressed:(){
+        final n=fields.map((f)=>int.tryParse(f.text.trim())).toList();
+        if(n.any((v)=>v==null)){setState(()=>error='أدخل نسباً صحيحة');return;}
+        try{allocateIncome(0,n.cast<int>());Navigator.pop(context,n.cast<int>());}
+        catch(_){setState(()=>error='مجموع النسب يجب أن يساوي 100');}
+      },child:const Text('حفظ'))]);
+}

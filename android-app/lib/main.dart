@@ -5,6 +5,7 @@ import 'store.dart';
 import 'planning.dart';
 import 'planning_page.dart';
 import 'platform.dart';
+import 'calendar_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -82,6 +83,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(state==AppLifecycleState.paused)backgroundAt=DateTime.now();
     if(state==AppLifecycleState.resumed && lockEnabled && !authenticating &&
        backgroundAt!=null && DateTime.now().difference(backgroundAt!).inSeconds>=30 && mounted){
+      Navigator.of(context).popUntil((route)=>route.isFirst);
       setState(()=>locked=true);
     }
   }
@@ -94,7 +96,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         return;
       }
       if(await NativeTools.setLock(enabled) && mounted)setState(()=>lockEnabled=enabled);
-    }finally{if(mounted)setState(()=>authenticating=false);}
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تغيير القفل')));}
+    finally{if(mounted)setState(()=>authenticating=false);}
+  }
+  Future<void> changeNotifications(bool enabled)async{
+    if(busy)return;
+    setState(()=>busy=true);
+    try{
+      final ok=await NativeTools.setNotifications(enabled);
+      if(ok){await store!.setSetting('notifications',enabled?'on':'off');await refresh();}
+      else if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اسمح بالإشعارات من إعدادات Android')));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر ضبط التذكير')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> changeAllocation()async{
+    final values=await showDialog<List<int>>(context:context,builder:(_)=>AllocationDialog(values:allocationFrom(settings['allocation'])));
+    if(values!=null&&mounted)await mutate(()=>store!.setSetting('allocation',values.join(',')));
   }
   Future<void> backup(bool restore)async{
     if(busy)return;
@@ -250,6 +267,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final upcoming=dues(commitments,payments,dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:29))));
     final alertUntil=dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:3)));
     final alerts=upcoming.where((d)=>d.period.isNotEmpty&&d.period.compareTo(alertUntil)<=0).toList();
+    final excluded=payments.map((p)=>p.entry).toSet();
+    final week=expenseBetween(entries,offsetDay(today,-6),today,exclude:excluded);
+    final prev=expenseBetween(entries,offsetDay(today,-13),offsetDay(today,-7),exclude:excluded);
+    final spendingAlert=prev>0 && week*100>=prev*125 &&
+      entries.where((e)=>!e.deleted && e.kind==EntryKind.expense && !excluded.contains(e.id)&&e.day.compareTo(offsetDay(today,-13))>=0&&e.day.compareTo(today)<=0)
+        .map((e)=>e.day).toSet().length>=4;
+    final allocations=allocationFrom(settings['allocation']);
     final active = entries.where((e) => !e.deleted).toList();
     final trash = entries.where((e) => e.deleted).toList();
     final monthly = active.where((e) => e.day.startsWith(month)).toList();
@@ -258,6 +282,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final categories = <String,int>{};
     for (final e in monthly.where((e) => e.kind == EntryKind.expense)) {
       categories.update(e.description, (n) => n + e.amount, ifAbsent: () => e.amount);
+    }
+    final jobs=<String,List<int>>{};
+    for(final e in monthly){
+      if(e.kind==EntryKind.transfer)continue;
+      final linked=payments.where((p)=>p.entry==e.id).firstOrNull;
+      final fee=linked==null?null:commitments.where((c)=>c.id==linked.commitment&&c.kind==CommitmentKind.fee).firstOrNull;
+      if(linked!=null && fee==null)continue;
+      final description=e.description.trim();
+      final key=fee?.name??(description.startsWith('تكلفة ')?description.substring(6).trim():description.contains(' / ')?description:null);
+      if(key==null||key.isEmpty)continue;
+      final pair=jobs.putIfAbsent(key,()=>[0,0]);
+      pair[e.kind==EntryKind.income?0:1]+=e.amount;
     }
     final sorted = categories.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
     return Scaffold(
@@ -273,6 +309,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if(page==5)...[
             Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
             SwitchListTile(title:const Text('قفل باستخدام رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
+            SwitchListTile(title:const Text('تذكير يومي على Android'),subtitle:const Text('نحو التاسعة صباحاً بتوقيت بغداد؛ قد يؤخره النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
             ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة JSON'),onTap:busy?null:()=>backup(false)),
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة JSON'),onTap:busy?null:()=>backup(true)),
             const Text('ملف النسخة غير مشفر؛ احفظه بمكان خاص. حذف التطبيق قد يحذف سجله. لا تشارك نسخة تحتوي بياناتك المالية.'),
@@ -281,7 +318,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             summary('رصيدي الكلي', balance, Icons.account_balance_wallet),
             summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
             summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
-            if(alerts.isNotEmpty || plan.available<0) Card(child:ListTile(
+            if(alerts.isNotEmpty || plan.available<0 || spendingAlert) Card(child:ListTile(
               leading:const Icon(Icons.notifications_active),title:Text('${alerts.length} استحقاق قريب أو متأخر'),
               subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),
               onTap:()=>setState(()=>page=4))),
@@ -325,11 +362,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
             ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
-            const Divider(), const Text('توزيع الدخل (اقتراح قابل للتعديل لاحقاً)'),
+            const Divider(), Text('مقارنة آخر 7 أيام',style:Theme.of(context).textTheme.titleLarge),
+            summary('صرف آخر 7 أيام (بدون الدفعات المرتبطة)',week,Icons.date_range),
+            summary('الأيام السبعة السابقة',prev,Icons.history),
+            if(prev>0)Text('التغير: ${((week-prev)*100/prev).toStringAsFixed(1)}%'),
+            if(spendingAlert)const Text('تنبيه: زيادة الصرف 25% أو أكثر.'),
+            const Divider(),Text('صافي المشاريع',style:Theme.of(context).textTheme.titleLarge),
+            const Text('اكتب نفس وصف المشروع بصيغة نوع / مشروع للدخل والصرف، أو تكلفة اسم المشروع للصرف.'),
+            for(final j in jobs.entries)ListTile(title:Text(j.key),
+              subtitle:Text('دخل ${money(j.value[0])} · تكاليف ${money(j.value[1])}'),trailing:Text(money(j.value[0]-j.value[1]))),
+            const Divider(),ListTile(title:const Text('توزيع الدخل (اقتراح)'),trailing:const Icon(Icons.edit),onTap:busy?null:changeAllocation),
             for(final item in [
               ('مصاريف',0),('توفير',1),('عمل',2),('طوارئ',3)
             ]) ListTile(title:Text(item.$1),trailing:Text(money(allocateIncome(
-              totalFor(entries,EntryKind.income,month),[50,20,20,10])[item.$2]))),
+              totalFor(entries,EntryKind.income,month),allocations)[item.$2]))),
           ],
           if(page==4)...[
             FilledButton.icon(onPressed:busy?null:addCommitment,icon:const Icon(Icons.add),label:const Text('دين / اشتراك / مستحق جديد')),
@@ -349,6 +395,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               LinearProgressIndicator(value:(reserve/goal).clamp(0.0,1.0).toDouble()),
               Text('تم حجز ${(reserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
             ],
+            const Divider(),Text('التقويم الشهري',style:Theme.of(context).textTheme.titleLarge),
+            FinanceCalendar(entries:entries,commitments:commitments,payments:payments),
             const Divider(),Text('التقويم المالي: حتى 30 يوماً',style:Theme.of(context).textTheme.titleLarge),
             for(final d in upcoming)ListTile(
               leading:Icon(d.commitment.outgoing?Icons.event_busy:Icons.event_available),
@@ -360,6 +408,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               subtitle:Text(d.period),trailing:Text(money(d.amount))),
             if(alerts.isEmpty)const Text('ماكو استحقاقات مؤرخة خلال 3 أيام أو متأخرة.'),
             if(plan.available<0)const Text('الرصيد لا يكفي لتغطية الالتزامات والحجز.'),
+            if(spendingAlert)const Text('صرفك زاد 25% أو أكثر مقارنة بالأسبوع السابق.'),
 
           ],
         ])),

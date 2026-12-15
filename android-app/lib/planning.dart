@@ -122,3 +122,16 @@ List<int> allocateIncome(int amount,List<int> percentages){
   for(final i in order){if(left==0)break;result[i]++;left--;}
   return result;
 }
+
+int expenseBetween(Iterable<Entry> rows,String from,String to,{Set<int> exclude=const {}})=>
+  rows.where((e)=>!e.deleted && e.kind==EntryKind.expense && !exclude.contains(e.id)
+    && e.day.compareTo(from)>=0 && e.day.compareTo(to)<=0).fold<int>(0,(s,e)=>s+e.amount);
+
+String offsetDay(String day,int n)=>dateKey(DateTime.parse(day+'T00:00:00Z').add(Duration(days:n)));
+
+List<int> allocationFrom(String? raw){
+  final n=raw?.split(',').map(int.tryParse).toList();
+  if(n==null || n.length!=4 || n.any((x)=>x==null))return [50,20,20,10];
+  final values=n.cast<int>();
+  try{allocateIncome(0,values);return values;}catch(_){return [50,20,20,10];}
+}

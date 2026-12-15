@@ -7,11 +7,19 @@ if [ -e android ]; then
   exit 1
 fi
 cp -R "$tmp/android" ./android
-cp native/MainActivity.kt android/app/src/main/kotlin/com/durghamrabee/masarefi/MainActivity.kt
+cp native/*.kt android/app/src/main/kotlin/com/durghamrabee/masarefi/
 python3 - <<'PY'
 from pathlib import Path
 p = Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('android:label="masarefi"', 'android:label="مصاريفي"')
 s = s.replace('<application', '<application android:allowBackup="false"', 1)
+s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application', 1)
+s = s.replace('</application>', '''<receiver android:name=".ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+    </application>''')
 p.write_text(s)
 PY

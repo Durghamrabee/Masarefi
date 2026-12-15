@@ -5,6 +5,7 @@ class NativeTools {
   static const channel=MethodChannel('com.durghamrabee.masarefi/tools');
   static Future<bool> exportBackup(String data)=>_bool('exportBackup',data);
   static Future<String?> importBackup()=>channel.invokeMethod<String>('importBackup');
+  static Future<bool> setNotifications(bool enabled)=>_bool('notifications',enabled);
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
   static Future<bool> lockEnabled()=>_bool('lockEnabled');
