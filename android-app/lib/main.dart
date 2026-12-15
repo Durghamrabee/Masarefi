@@ -6,6 +6,8 @@ import 'planning.dart';
 import 'planning_page.dart';
 import 'platform.dart';
 import 'calendar_page.dart';
+import 'extras.dart';
+import 'extras_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -163,12 +165,53 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         const SnackBar(content: Text('تعذّر إكمال العملية. تأكد من رصيد المصدر وصحة البيانات وراجع السجل.')));
     } finally { if (mounted) setState(() => busy = false); }
   }
-  Future<void> edit([Entry? old, EntryKind initial = EntryKind.expense]) async {
+  Future<void> edit([Entry? old, EntryKind initial = EntryKind.expense,String purpose='normal']) async {
     if (busy || wallets.isEmpty) return;
     final e = await showDialog<Entry>(context: context,
-      builder: (_) => EntryDialog(wallets: wallets, old: old, initial: initial));
+      builder: (_) => EntryDialog(wallets: wallets, old: old, initial: initial,purpose:purpose));
     if (e != null && mounted) await mutate(() => store!.save(e));
   }
+  ExtraState get extras=>ExtraState.decode(settings['extras']);
+  String query='';
+  int? filterWallet;
+  Future<void> editGoal([SavingGoal? old])async{
+    if(busy)return;
+    final g=await showDialog<SavingGoal>(context:context,builder:(_)=>GoalEditor(old:old));
+    if(g!=null&&mounted)await mutate(()=>store!.saveExtras(extras.withGoal(g),settings['extras']));
+  }
+  Future<void> moveSaving(SavingGoal g,bool withdraw)async{
+    if(busy)return;
+    final v=await showDialog<String>(context:context,builder:(_)=>SettingsInput(
+      title:withdraw?'سحب من الادخار':'حجز مبلغ للادخار',value:'',hint:'المبلغ بالدينار'));
+    final n=v==null?null:parseAmount(v);
+    if(n==null||!mounted)return;
+    if(withdraw&&n>g.saved){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('المبلغ أكبر من المدخر')));return;}
+    await mutate(()async{
+      final state=extras;
+      final current=state.goals.singleWhere((x)=>x.id==g.id);
+      final manual=int.tryParse(settings['reserve']??'0')??0;
+      final total=balances(entries,wallets.keys).values.fold<int>(0,(s,v)=>s+v);
+      if(!withdraw && n+state.reserved+manual>total)throw StateError('Insufficient cash for reserve');
+      await store!.saveExtras(state.withGoal(current.move(withdraw?-n:n,baghdadToday())),settings['extras']);
+    });
+  }
+  Future<void> editBudget()async{
+    if(busy)return;
+    final result=await showDialog<(String,int)>(context:context,builder:(_)=>const BudgetEditor());
+    if(result!=null&&mounted)await mutate(()=>store!.saveExtras(extras.withBudget(result.$1,result.$2),settings['extras']));
+  }
+  Widget savingCard(SavingGoal g)=>Card(child:ExpansionTile(title:Text(g.name),
+    subtitle:Text('${money(g.saved)} / ${money(g.target)}'),
+    children:[
+      LinearProgressIndicator(value:(g.saved/g.target).clamp(0.0,1.0).toDouble()),
+      if(g.due!=null)ListTile(title:Text('الموعد: ${g.due}'),subtitle:Text('المطلوب يومياً: ${money(g.dailyNeeded(baghdadToday()))}')),
+      Wrap(spacing:8,children:[
+        TextButton(onPressed:busy?null:()=>editGoal(g),child:const Text('تعديل')),
+        FilledButton(onPressed:busy?null:()=>moveSaving(g,false),child:const Text('ادخار')),
+        OutlinedButton(onPressed:busy||g.saved==0?null:()=>moveSaving(g,true),child:const Text('سحب')),
+      ]),
+      for(final mv in g.moves.reversed)ListTile(title:Text('${mv.amount>0?'حجز':'سحب'} ${money(mv.amount.abs())}'),subtitle:Text(mv.day)),
+    ]));
   Future<void> addWallet() async {
     if (busy) return;
     final controller = TextEditingController();
@@ -195,7 +238,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     leading: Icon(e.kind == EntryKind.transfer ? Icons.swap_horiz :
       e.kind == EntryKind.income ? Icons.south_west : Icons.north_east),
     title: Text(e.description),
-    subtitle: Text('${e.day} · ${wallets[e.wallet] ?? "—"}${e.destination == null ? "" : " ← ${wallets[e.destination] ?? "—"}"}'),
+    subtitle: Text('${e.day} · ${wallets[e.wallet] ?? "—"}${e.destination == null ? "" : " ← ${wallets[e.destination] ?? "—"}"}${e.fee>0?" · عمولة ${money(e.fee)}":""}${e.category.isEmpty?"":" · ${e.category}"}'),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
       if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
@@ -261,7 +304,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final bal = balances(entries, wallets.keys);
     final today=baghdadToday();
     final balance=bal.values.fold<int>(0,(a,b)=>a+b);
-    final reserve=int.tryParse(settings['reserve']??'0')??0;
+    final manualReserve=int.tryParse(settings['reserve']??'0')??0;
+    final reserve=manualReserve+extras.reserved;
     final goal=int.tryParse(settings['goal']??'0')??0;
     final plan=makePlan(balance,reserve,commitments,payments,today,includeUndated:settings['undated']!='off');
     final upcoming=dues(commitments,payments,dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:29))));
@@ -279,13 +323,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final monthly = active.where((e) => e.day.startsWith(month)).toList();
     final months = {baghdadToday().substring(0,7), month, ...active.map((e) => e.day.substring(0,7))}.toList()
       ..sort((a,b) => b.compareTo(a));
-    final categories = <String,int>{};
-    for (final e in monthly.where((e) => e.kind == EntryKind.expense)) {
-      categories.update(e.description, (n) => n + e.amount, ifAbsent: () => e.amount);
-    }
+    final categories=spendingByCategory(entries,month);
     final jobs=<String,List<int>>{};
     for(final e in monthly){
-      if(e.kind==EntryKind.transfer)continue;
+      if(e.kind==EntryKind.transfer||e.purpose!='normal')continue;
       final linked=payments.where((p)=>p.entry==e.id).firstOrNull;
       final fee=linked==null?null:commitments.where((c)=>c.id==linked.commitment&&c.kind==CommitmentKind.fee).firstOrNull;
       if(linked!=null && fee==null)continue;
@@ -341,13 +382,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if (page == 1) ...[
             Text('العمليات', style:Theme.of(context).textTheme.titleLarge),
             if (active.isEmpty) const Text('ماكو عمليات.'),
-            ...active.map(entryTile),
+            TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث بالوصف أو المبلغ أو التاريخ أو التصنيف'),
+              onChanged:(v)=>setState(()=>query=v.trim())),
+            DropdownButton<int?>(value:filterWallet, isExpanded:true,items:[
+              const DropdownMenuItem<int?>(value:null,child:Text('كل المحافظ')),
+              ...wallets.entries.map((w)=>DropdownMenuItem<int?>(value:w.key,child:Text(w.value)))],
+              onChanged:(v)=>setState(()=>filterWallet=v)),
+            ...active.where((e)=>(filterWallet==null||e.wallet==filterWallet||e.destination==filterWallet)&&
+              '${e.description} ${e.amount} ${e.day} ${e.category}'.contains(query)).map(entryTile),
             const Divider(), Text('المحذوفات', style:Theme.of(context).textTheme.titleLarge),
             if (trash.isEmpty) const Text('فارغة'),
             ...trash.map(entryTile),
           ],
           if (page == 2) ...[
             for(final w in wallets.entries) summary(w.value, bal[w.key] ?? 0, Icons.wallet),
+            OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'opening'),child:const Text('إدخال رصيد افتتاحي')),
+            OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'adjustment'),child:const Text('تسوية الرصيد بالفرق (+ أو −)')),
             const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
             FilledButton.icon(onPressed:busy || wallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
@@ -362,6 +412,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
             ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
+            const Divider(),ListTile(title:const Text('ميزانيات التصنيفات الشهرية'),trailing:const Icon(Icons.add),onTap:busy?null:editBudget),
+            for(final budget in extras.budgets.entries)ListTile(title:Text(budget.key),
+              subtitle:LinearProgressIndicator(value:((categories[budget.key]??0)/budget.value).clamp(0.0,1.0).toDouble()),
+              trailing:Text('متبقي ${money(budget.value-(categories[budget.key]??0))}')),
             const Divider(), Text('مقارنة آخر 7 أيام',style:Theme.of(context).textTheme.titleLarge),
             summary('صرف آخر 7 أيام (بدون الدفعات المرتبطة)',week,Icons.date_range),
             summary('الأيام السبعة السابقة',prev,Icons.history),
@@ -389,12 +443,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             if(plan.available<0)Text('عجز بمبلغ ${money(-plan.available)}'),
             SwitchListTile(title:const Text('احتساب الديون بلا موعد'),value:settings['undated']!='off',
               onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('undated',v?'on':'off'))),
-            ListTile(title:const Text('تعديل مبلغ الحجز'),trailing:Text(money(reserve)),onTap:busy?null:()=>changeReserve('reserve','حجز الادخار')),
+            ListTile(title:const Text('تعديل الحجز الإضافي (القديم)'),trailing:Text(money(manualReserve)),onTap:busy?null:()=>changeReserve('reserve','حجز الادخار')),
             ListTile(title:const Text('هدف التوفير'),trailing:Text(money(goal)),onTap:busy?null:()=>changeReserve('goal','هدف التوفير')),
             if(goal>0)...[
-              LinearProgressIndicator(value:(reserve/goal).clamp(0.0,1.0).toDouble()),
-              Text('تم حجز ${(reserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
+              LinearProgressIndicator(value:(manualReserve/goal).clamp(0.0,1.0).toDouble()),
+              Text('تم حجز ${(manualReserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
             ],
+            const Divider(),ListTile(title:const Text('أهداف الادخار المتعددة'),trailing:const Icon(Icons.add),onTap:busy?null:()=>editGoal()),
+            for(final g in extras.goals)savingCard(g),
+            const Text('حجز الادخار لا ينقل المال فعلياً؛ لا تكرر نفس المبلغ في الحجز القديم.'),
+            Simulator(available:plan.available,balance:balance),
             const Divider(),Text('التقويم الشهري',style:Theme.of(context).textTheme.titleLarge),
             FinanceCalendar(entries:entries,commitments:commitments,payments:payments),
             const Divider(),Text('التقويم المالي: حتى 30 يوماً',style:Theme.of(context).textTheme.titleLarge),
@@ -427,7 +485,8 @@ class EntryDialog extends StatefulWidget {
   final Map<int,String> wallets;
   final Entry? old;
   final EntryKind initial;
-  const EntryDialog({super.key,required this.wallets,this.old,required this.initial});
+  final String purpose;
+  const EntryDialog({super.key,required this.wallets,this.old,required this.initial,this.purpose='normal'});
   @override
   State<EntryDialog> createState()=>_EntryDialogState();
 }
@@ -436,19 +495,22 @@ class _EntryDialogState extends State<EntryDialog> {
   late int wallet;
   int? destination;
   late String day;
-  late TextEditingController amount, description;
+  late TextEditingController amount, description, fee, category;
+  late String purpose;
   String? error;
   @override
   void initState() {
     super.initState();
     final e=widget.old;
+    purpose=e?.purpose??widget.purpose;
     kind=e?.kind ?? widget.initial; wallet=e?.wallet ?? widget.wallets.keys.first;
     destination=e?.destination; day=e?.day ?? baghdadToday();
     amount=TextEditingController(text:e?.amount.toString() ?? '');
-    description=TextEditingController(text:e?.description ?? '');
+    description=TextEditingController(text:e?.description ?? (purpose=='opening'?'رصيد افتتاحي':purpose=='adjustment'?'تسوية الرصيد':''));
+    fee=TextEditingController(text:e?.fee.toString()??'0');category=TextEditingController(text:e?.category??'');
   }
   @override
-  void dispose(){amount.dispose();description.dispose();super.dispose();}
+  void dispose(){amount.dispose();description.dispose();fee.dispose();category.dispose();super.dispose();}
   void submit(){
     final n=parseAmount(amount.text);
     if(n==null){setState(()=>error='اكتب مبلغ صحيح بالدينار');return;}
@@ -458,20 +520,24 @@ class _EntryDialogState extends State<EntryDialog> {
     if(day.compareTo(baghdadToday())>0){setState(()=>error='الحركة الفعلية لا تكون بتاريخ مستقبلي');return;}
     final note=description.text.trim();
     if(note.isEmpty && kind!=EntryKind.transfer){setState(()=>error='اكتب السبب');return;}
+    final commission=kind!=EntryKind.transfer||fee.text.trim()=='0'||fee.text.trim().isEmpty?0:parseAmount(fee.text);
+    if(commission==null){setState(()=>error='عمولة غير صالحة');return;}
     Navigator.pop(context,Entry(id:widget.old?.id,kind:kind,amount:n,wallet:wallet,
       destination:kind==EntryKind.transfer?destination:null,
-      description:note.isEmpty?'تحويل':note,day:day));
+      description:note.isEmpty?'تحويل':note,day:day,purpose:purpose,fee:commission,category:category.text.trim()));
   }
   @override
   Widget build(BuildContext context)=>AlertDialog(
     title:Text(widget.old==null?'حركة جديدة':'تعديل الحركة'),
     content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<EntryKind>(value:kind,decoration:const InputDecoration(labelText:'نوع الحركة'),
-        items:EntryKind.values.where((k)=>k!=EntryKind.transfer || widget.wallets.length>1)
+        items:EntryKind.values.where((k)=>purpose=='opening'?k==EntryKind.income:purpose=='adjustment'?k!=EntryKind.transfer:k!=EntryKind.transfer || widget.wallets.length>1)
           .map((k)=>DropdownMenuItem(value:k,child:Text(kindLabel(k)))).toList(),
         onChanged:(k){if(k!=null)setState(()=>kind=k);}),
       TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
       TextField(controller:description,maxLength:100,decoration:const InputDecoration(labelText:'السبب أو الوصف')),
+      if(kind==EntryKind.transfer)TextField(controller:fee,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عمولة التحويل بالدينار')),
+      if(kind!=EntryKind.transfer&&purpose=='normal')TextField(controller:category,decoration:const InputDecoration(labelText:'التصنيف (اختياري)')),
       DropdownButtonFormField<int>(value:wallet,decoration:const InputDecoration(labelText:'المحفظة'),
         items:widget.wallets.entries.map((w)=>DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),
         onChanged:(w){if(w!=null)setState((){wallet=w;if(destination==w)destination=null;});}),

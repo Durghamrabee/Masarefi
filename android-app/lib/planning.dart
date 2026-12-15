@@ -124,8 +124,8 @@ List<int> allocateIncome(int amount,List<int> percentages){
 }
 
 int expenseBetween(Iterable<Entry> rows,String from,String to,{Set<int> exclude=const {}})=>
-  rows.where((e)=>!e.deleted && e.kind==EntryKind.expense && !exclude.contains(e.id)
-    && e.day.compareTo(from)>=0 && e.day.compareTo(to)<=0).fold<int>(0,(s,e)=>s+e.amount);
+  rows.where((e)=>spending(e)>0 && !exclude.contains(e.id)
+    && e.day.compareTo(from)>=0 && e.day.compareTo(to)<=0).fold<int>(0,(s,e)=>s+spending(e));
 
 String offsetDay(String day,int n)=>dateKey(DateTime.parse(day+'T00:00:00Z').add(Duration(days:n)));
 

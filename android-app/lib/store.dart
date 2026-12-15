@@ -3,14 +3,15 @@ import 'package:sqflite/sqflite.dart';
 import 'dart:convert';
 import 'finance.dart';
 import 'planning.dart';
+import 'extras.dart';
 
 class Store {
   final Database db;
   Store(this.db);
   static Future<Store> open() async {
     final db = await openDatabase(p.join(await getDatabasesPath(), 'masarefi.db'),
-      version: 2,
-      onUpgrade: (db, old, _) async { if(old<2) await createPlanning(db); },
+      version: 3,
+      onUpgrade: (db, old, _) async { if(old<2) await createPlanning(db); if(old<3)await createExtras(db); },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
         await db.execute('CREATE TABLE wallets(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
@@ -30,8 +31,15 @@ class Store {
         await db.execute('CREATE INDEX entries_day ON entries(day, id)');
         await db.insert('wallets', {'name': 'كاش'});
         await createPlanning(db);
+        await createExtras(db);
       });
     return Store(db);
+  }
+  static Future<void> createExtras(DatabaseExecutor db)async{
+    await db.execute("ALTER TABLE entries ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+    await db.execute("ALTER TABLE entries ADD COLUMN purpose TEXT NOT NULL DEFAULT 'normal' CHECK(purpose IN ('normal','opening','adjustment'))");
+    await db.execute("ALTER TABLE entries ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK(fee BETWEEN 0 AND 1000000000000)");
+    await db.execute("CREATE UNIQUE INDEX opening_wallet ON entries(wallet) WHERE purpose='opening' AND deleted=0");
   }
   static Future<void> createPlanning(DatabaseExecutor db) async {
     await db.execute("""CREATE TABLE commitments(
@@ -100,10 +108,11 @@ class Store {
       if(e.id!=null && (await tx.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
         throw StateError('Linked payment must be reversed from commitments');
       }
+      if(e.day.compareTo(baghdadToday())>0)throw StateError('Future transaction');
       if(e.kind==EntryKind.transfer){
         final rows=(await tx.query('entries',where:'deleted=0')).map(Entry.fromMap).where((x)=>x.id!=e.id && x.day.compareTo(e.day)<=0);
         final balance=balances(rows,[e.wallet])[e.wallet]??0;
-        if(balance<e.amount)throw StateError('Insufficient source balance');
+        if(balance<e.amount+e.fee)throw StateError('Insufficient source balance');
       }
       if(e.id==null){
         await tx.insert('entries',e.toMap());
@@ -116,13 +125,13 @@ class Store {
   }
   static const backupTables=['wallets','entries','commitments','payments','settings'];
   Future<String> exportBackup() async => db.transaction((tx) async {
-    final data=<String,Object?>{'format':'masarefi-backup','version':2};
+    final data=<String,Object?>{'format':'masarefi-backup','version':3};
     for(final name in backupTables){data[name]=await tx.query(name);}
     return jsonEncode(data);
   });
   Future<void> restoreBackup(String raw) async {
     final value=jsonDecode(raw);
-    if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || value['version']!=2) {
+    if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || ![2,3].contains(value['version'])) {
       throw const FormatException('Unsupported backup');
     }
     final data=<String,List<Map<String,Object?>>>{};
@@ -156,12 +165,21 @@ class Store {
         if(remaining(c,ps,p.period)<0)throw const FormatException('Overpayment');
       }
       final settingsRows=await tx.query('settings');
+      final settingsMap={for(final row in settingsRows)row['key'] as String:row['value'] as String};
+      ExtraState.decode(settingsMap['extras']);
       for(final s in settingsRows){
         if(['reserve','goal'].contains(s['key'])){
           final v=int.tryParse(s['value'] as String);
           if(v==null||v<0||v>1000000000000)throw const FormatException('Invalid reserve');
         }
       }
+    });
+  }
+  Future<void> saveExtras(ExtraState state,String? expected)async{
+    await db.transaction((tx)async{
+      final old=await tx.query('settings',where:'key=?',whereArgs:['extras']);
+      if((old.isEmpty?null:old.single['value'])!=expected)throw StateError('Settings changed');
+      await tx.insert('settings',{'key':'extras','value':state.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
   Future<void> setDeleted(int id, bool deleted) async {

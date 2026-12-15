@@ -20,12 +20,21 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.3'
+          cache: true
       - name: Generate Android platform
         run: bash scripts/bootstrap_android.sh
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --debug
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK with retry
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --debug; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 45)); fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Masarefi-Android-debug
