@@ -8,6 +8,7 @@ import 'platform.dart';
 import 'calendar_page.dart';
 import 'extras.dart';
 import 'extras_page.dart';
+import 'dart:convert';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -195,6 +196,57 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       await store!.saveExtras(state.withGoal(current.move(withdraw?-n:n,baghdadToday())),settings['extras']);
     });
   }
+  Future<void> editAsset()async{
+    if(busy)return;
+    final result=await showDialog<(String,int)>(context:context,builder:(_)=>const BudgetEditor(asset:true));
+    if(result!=null&&mounted)await mutate(()=>store!.saveExtras(extras.withAsset(result.$1,result.$2),settings['extras']));
+  }
+  Future<void> templateFrom(Entry e)async{
+    final t=Recurring(DateTime.now().microsecondsSinceEpoch.toString(),e.description,e.amount,e.wallet,e.kind,e.category);
+    await mutate(()=>store!.saveExtras(extras.withTemplate(t),settings['extras']));
+  }
+  Future<void> postTemplate(Recurring t)async{
+    if(busy || !wallets.containsKey(t.wallet))return;
+    final entry=await showDialog<Entry>(context:context,builder:(_)=>EntryDialog(wallets:wallets,old:t.entry(baghdadToday()),initial:t.kind));
+    if(entry!=null&&mounted)await mutate(()=>store!.save(entry));
+  }
+  Future<void> receipt(Entry e)async{
+    if(busy||e.id==null)return;
+    final key='receipt:${e.id}';
+    final current=settings[key];
+    if(current!=null){
+      final action=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('المرفق'),
+        content:SingleChildScrollView(child:Image.memory(base64Decode(current),errorBuilder:(_,_,_)=>const Text('الصورة غير قابلة للعرض'))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,'remove'),child:const Text('حذف المرفق')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,'replace'),child:const Text('استبدال')),
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
+      if(action=='remove'){await mutate(()=>store!.removeSetting(key));return;}
+      if(action!='replace'||!mounted)return;
+    }
+    setState(()=>busy=true);
+    try{
+      final image=await NativeTools.pickReceipt();
+      if(image!=null){await store!.setSetting(key,image);await refresh();}
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فتح الصورة؛ الحد 2 MB')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> exportReport(String format)async{
+    if(busy)return;
+    setState(()=>busy=true);
+    try{
+      final rows=<List<Object?>>[
+        ['Date','Description','Category','Wallet','Destination','Type','Amount IQD','Fee IQD'],
+        for(final e in entries.where((e)=>!e.deleted&&e.day.startsWith(month)))
+          [e.day,e.description,categoryOf(e),wallets[e.wallet]??'',wallets[e.destination]??'',
+            e.purpose=='normal'?e.kind.name:e.purpose,e.amount,e.fee],
+        ['Total income','','','','','',totalFor(entries,EntryKind.income,month),0],
+        ['Total expenses','','','','','',totalFor(entries,EntryKind.expense,month),0],
+      ];
+      final ok=await NativeTools.exportReport(format,month,rows);
+      if(ok&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم تصدير التقرير')));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تصدير التقرير')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
   Future<void> editBudget()async{
     if(busy)return;
     final result=await showDialog<(String,int)>(context:context,builder:(_)=>const BudgetEditor());
@@ -243,9 +295,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
       if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
       else PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
-        if (v == 'edit') { edit(e); } else { toggle(e); }
+        if (v == 'edit') { edit(e); } else if(v=='template'){templateFrom(e);} else if(v=='receipt'){receipt(e);} else { toggle(e); }
       }, itemBuilder: (_) => [
         if (!e.deleted) const PopupMenuItem(value:'edit', child: Text('تعديل')),
+        if(!e.deleted&&e.purpose=='normal'&&e.kind!=EntryKind.transfer)const PopupMenuItem(value:'template',child:Text('حفظ كعملية متكررة')),
+        if(!e.deleted)const PopupMenuItem(value:'receipt',child:Text('صورة الوصل')),
         PopupMenuItem(value:'toggle', child: Text(e.deleted ? 'استرجاع' : 'حذف')),
       ]),
     ]),
@@ -380,6 +434,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ...active.take(8).map(entryTile),
           ],
           if (page == 1) ...[
+            Text('العمليات المتكررة (تسجيل بتأكيدك)',style:Theme.of(context).textTheme.titleMedium),
+            if(extras.templates.isEmpty)const Text('احفظ حركة من قائمتها لإعادة استخدامها.'),
+            for(final t in extras.templates)ListTile(title:Text(t.name),subtitle:Text(money(t.amount)),
+              onTap:busy?null:()=>postTemplate(t),trailing:IconButton(icon:const Icon(Icons.delete_outline),tooltip:'حذف القالب',
+                onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withoutTemplate(t.id),settings['extras'])))),
             Text('العمليات', style:Theme.of(context).textTheme.titleLarge),
             if (active.isEmpty) const Text('ماكو عمليات.'),
             TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث بالوصف أو المبلغ أو التاريخ أو التصنيف'),
@@ -412,6 +471,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
             ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
+            Wrap(spacing:8,children:[
+              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('pdf'),icon:const Icon(Icons.picture_as_pdf),label:const Text('PDF')),
+              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('xlsx'),icon:const Icon(Icons.table_chart),label:const Text('Excel')),
+            ]),
             const Divider(),ListTile(title:const Text('ميزانيات التصنيفات الشهرية'),trailing:const Icon(Icons.add),onTap:busy?null:editBudget),
             for(final budget in extras.budgets.entries)ListTile(title:Text(budget.key),
               subtitle:LinearProgressIndicator(value:((categories[budget.key]??0)/budget.value).clamp(0.0,1.0).toDouble()),
@@ -453,6 +516,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             for(final g in extras.goals)savingCard(g),
             const Text('حجز الادخار لا ينقل المال فعلياً؛ لا تكرر نفس المبلغ في الحجز القديم.'),
             Simulator(available:plan.available,balance:balance),
+            const InstallmentCalculator(),
+            const Divider(),ListTile(title:const Text('الأصول غير النقدية'),trailing:const Icon(Icons.add),onTap:busy?null:editAsset),
+            for(final a in extras.assets.entries)ListTile(title:Text(a.key),trailing:Text(money(a.value))),
+            summary('صافي الثروة التقديري',balance+extras.assets.values.fold<int>(0,(s,n)=>s+n)+
+              commitments.where((c)=>!c.archived&&(c.kind==CommitmentKind.receivable||c.kind==CommitmentKind.fee))
+                .fold<int>(0,(s,c)=>s+remaining(c,payments,periodAt(c,0)))-
+              commitments.where((c)=>!c.archived&&c.kind==CommitmentKind.payable)
+                .fold<int>(0,(s,c)=>s+remaining(c,payments,periodAt(c,0))),Icons.account_balance),
+            ListTile(title:const Text('مؤشر السيولة'),subtitle:Text(plan.available<0?'عجز بعد الالتزامات والحجز':
+              plan.daily==0?'المتاح محدود':'المتاح موجب بعد الالتزامات والحجز'),trailing:Text(money(plan.available))),
+            const Text('مؤشر وصفي وليس تقييماً ائتمانياً. لا تُحتسب الاشتراكات المستقبلية كدين في صافي الثروة.'),
+            Text('مصروفات متكررة في آخر 90 يوماً',style:Theme.of(context).textTheme.titleMedium),
+            for(final item in repeatedExpenses(entries,offsetDay(today,-89),today))ListTile(title:Text(item.$1),
+              subtitle:Text('${item.$3} أيام منفصلة'),trailing:Text(money(item.$2))),
             const Divider(),Text('التقويم الشهري',style:Theme.of(context).textTheme.titleLarge),
             FinanceCalendar(entries:entries,commitments:commitments,payments:payments),
             const Divider(),Text('التقويم المالي: حتى 30 يوماً',style:Theme.of(context).textTheme.titleLarge),

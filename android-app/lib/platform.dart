@@ -6,6 +6,8 @@ class NativeTools {
   static Future<bool> exportBackup(String data)=>_bool('exportBackup',data);
   static Future<String?> importBackup()=>channel.invokeMethod<String>('importBackup');
   static Future<bool> setNotifications(bool enabled)=>_bool('notifications',enabled);
+  static Future<String?> pickReceipt()=>channel.invokeMethod<String>('pickReceipt');
+  static Future<bool> exportReport(String format,String month,List<List<Object?>> rows)=>_bool('exportReport',{'format':format,'month':month,'rows':rows});
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
   static Future<bool> lockEnabled()=>_bool('lockEnabled');

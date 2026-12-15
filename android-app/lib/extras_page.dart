@@ -35,7 +35,8 @@ class _GoalEditorState extends State<GoalEditor>{
       },child:const Text('حفظ'))]);
 }
 class BudgetEditor extends StatefulWidget{
-  const BudgetEditor({super.key});
+  final bool asset;
+  const BudgetEditor({super.key,this.asset=false});
   @override
   State<BudgetEditor> createState()=>_BudgetEditorState();
 }
@@ -45,10 +46,10 @@ class _BudgetEditorState extends State<BudgetEditor>{
   @override
   void dispose(){name.dispose();amount.dispose();super.dispose();}
   @override
-  Widget build(BuildContext context)=>AlertDialog(title:const Text('سقف شهري للتصنيف'),
+  Widget build(BuildContext context)=>AlertDialog(title:Text(widget.asset?'أصل غير نقدي':'سقف شهري للتصنيف'),
     content:Column(mainAxisSize:MainAxisSize.min,children:[
-      TextField(controller:name,decoration:const InputDecoration(labelText:'التصنيف (نفس اسم تصنيف الحركة)')),
-      TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'السقف؛ صفر للحذف')),
+      TextField(controller:name,decoration:InputDecoration(labelText:widget.asset?'اسم الأصل':'التصنيف (نفس اسم تصنيف الحركة)')),
+      TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:widget.asset?'القيمة التقديرية؛ صفر للحذف':'السقف؛ صفر للحذف')),
       if(error!=null)Text(error!),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:(){
@@ -84,6 +85,34 @@ class _SimulatorState extends State<Simulator>{
         onChanged:(s)=>setState(()=>expense=amount(s)??0)),
       Text('الرصيد المتوقع: ${money(projectedBalance(widget.balance,income,expense))}'),
       const Text('المحاكاة لا تسجل أي حركة فعلية.'),
+    ])));
+  }
+}
+
+class InstallmentCalculator extends StatefulWidget{
+  const InstallmentCalculator({super.key});
+  @override
+  State<InstallmentCalculator> createState()=>_InstallmentCalculatorState();
+}
+class _InstallmentCalculatorState extends State<InstallmentCalculator>{
+  int principal=0,fees=0,months=12;
+  @override
+  Widget build(BuildContext context){
+    final schedule=principal>0&&months>0&&months<=360?installmentSchedule(principal,months,fees):<int>[];
+    return Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('حاسبة الأقساط',style:Theme.of(context).textTheme.titleLarge),
+      TextField(keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أصل المبلغ'),
+        onChanged:(s)=>setState(()=>principal=parseAmount(s)??0)),
+      TextField(keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'إجمالي الرسوم / الزيادة'),
+        onChanged:(s)=>setState(()=>fees=parseAmount(s)??0)),
+      TextFormField(initialValue:'12',keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عدد الأشهر (1–360)'),
+        onChanged:(s)=>setState(()=>months=int.tryParse(s)??0)),
+      if(schedule.isNotEmpty)...[
+        ListTile(title:const Text('المجموع'),trailing:Text(money(principal+fees))),
+        ListTile(title:const Text('القسط الأول'),trailing:Text(money(schedule.first))),
+        ListTile(title:const Text('القسط الأخير'),trailing:Text(money(schedule.last))),
+      ],
+      const Text('أقساط متساوية تقريباً، بدون افتراض فائدة مركبة. لا يسجل ديناً تلقائياً.'),
     ])));
   }
 }

@@ -65,6 +65,7 @@ class Store {
       .map(Payment.fromMap).toList();
   Future<Map<String,String>> settings() async =>
     {for(final r in await db.query('settings')) r['key'] as String:r['value'] as String};
+  Future<void> removeSetting(String key)async {await db.delete('settings',where:'key=?',whereArgs:[key]);}
   Future<void> setSetting(String key,String value) async {
     await db.insert('settings',{'key':key,'value':value},conflictAlgorithm:ConflictAlgorithm.replace);
   }
@@ -166,7 +167,13 @@ class Store {
       }
       final settingsRows=await tx.query('settings');
       final settingsMap={for(final row in settingsRows)row['key'] as String:row['value'] as String};
-      ExtraState.decode(settingsMap['extras']);
+      final extra=ExtraState.decode(settingsMap['extras']);
+      final ids=(await tx.query('wallets')).map((r)=>r['id']).toSet();
+      if(extra.templates.any((t)=>!ids.contains(t.wallet)))throw const FormatException('Missing template wallet');
+      for(final item in settingsMap.entries.where((x)=>x.key.startsWith('receipt:'))){
+        final id=int.tryParse(item.key.substring(8));
+        if(!es.containsKey(id)||base64Decode(item.value).length>2000000)throw const FormatException('Invalid receipt');
+      }
       for(final s in settingsRows){
         if(['reserve','goal'].contains(s['key'])){
           final v=int.tryParse(s['value'] as String);

@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var exportText: String? = null
+    private var reportBytes: ByteArray? = null
     private val prefs get() = getSharedPreferences("masarefi_security", Context.MODE_PRIVATE)
     private val keyguard get() = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
@@ -54,6 +55,32 @@ class MainActivity : FlutterActivity() {
                             val intent = keyguard.createConfirmDeviceCredentialIntent("مصاريفي", "أكد قفل الهاتف لفتح السجل المالي")
                             if (intent == null) result.success(false)
                             else launch(intent, 103, result)
+                        }
+                    }
+                    "pickReceipt" -> launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                    }, 105, result)
+                    "exportReport" -> {
+                        try {
+                            val format = call.argument<String>("format") ?: error("Format")
+                            val month = call.argument<String>("month") ?: error("Month")
+                            require(month.matches(Regex("\\d{4}-\\d{2}")))
+                            val rows = call.argument<List<List<Any?>>>("rows") ?: error("Rows")
+                            require(rows.size <= 20000 && rows.all { it.size <= 8 })
+                            reportBytes = when (format) {
+                                "pdf" -> ReportWriter.pdf(month, rows)
+                                "xlsx" -> ReportWriter.xlsx(rows)
+                                else -> error("Format")
+                            }
+                            launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = if (format == "pdf") "application/pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                putExtra(Intent.EXTRA_TITLE, "Masarefi-$month.$format")
+                            }, 106, result)
+                        } catch (e: Exception) {
+                            reportBytes = null
+                            result.error("REPORT", "Could not create report", null)
                         }
                     }
                     "exportBackup" -> {
@@ -96,6 +123,7 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             pending = null
             exportText = null
+            reportBytes = null
             result.error("LAUNCH", "Unable to open Android system screen", null)
         }
     }
@@ -103,10 +131,12 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Android activity result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode !in 101..103) return
+        if (requestCode !in listOf(101, 102, 103, 105, 106)) return
         val result = pending ?: return
         pending = null
         val content = exportText
+        val report = reportBytes
+        reportBytes = null
         exportText = null
         if (requestCode == 103) {
             result.success(resultCode == Activity.RESULT_OK)
@@ -114,11 +144,15 @@ class MainActivity : FlutterActivity() {
         }
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
-            result.success(if (requestCode == 101) false else null)
+            result.success(if (requestCode == 101 || requestCode == 106) false else null)
             return
         }
         try {
-            if (requestCode == 101) {
+            if (requestCode == 106) {
+                val output = contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open report")
+                output.use { it.write(requireNotNull(report)) }
+                result.success(true)
+            } else if (requestCode == 101) {
                 val output = contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open document")
                 output.use { it.write(requireNotNull(content).toByteArray(Charsets.UTF_8)) }
                 result.success(true)
@@ -130,11 +164,11 @@ class MainActivity : FlutterActivity() {
                     while (true) {
                         val n = it.read(buffer)
                         if (n < 0) break
-                        if (bytes.size() + n > 20_000_000) error("File exceeds limit")
+                        if (bytes.size() + n > if (requestCode == 105) 2_000_000 else 20_000_000) error("File exceeds limit")
                         bytes.write(buffer, 0, n)
                     }
                 }
-                result.success(bytes.toString("UTF-8"))
+                result.success(if (requestCode == 105) android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP) else bytes.toString("UTF-8"))
             }
         } catch (e: Exception) {
             result.error("DOCUMENT", "Unable to read or write backup", null)
