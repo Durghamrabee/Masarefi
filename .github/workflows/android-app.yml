@@ -1,0 +1,35 @@
+name: Masarefi Android
+on:
+  push:
+    branches: [android-app]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android platform
+        run: |
+          flutter create --platforms=android --org com.durghamrabee --project-name masarefi --no-pub .
+          sed -i 's/android:label="masarefi"/android:label="مصاريفي"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Masarefi-Android-debug
+          path: android-app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

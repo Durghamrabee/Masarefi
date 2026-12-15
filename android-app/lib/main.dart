@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'finance.dart';
+import 'store.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const Masarefi());
+}
+class Masarefi extends StatelessWidget {
+  const Masarefi({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'مصاريفي', debugShowCheckedModeBanner: false,
+    locale: const Locale('ar'), supportedLocales: const [Locale('ar')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: ThemeData(colorSchemeSeed: const Color(0xff08473b), useMaterial3: true),
+    darkTheme: ThemeData(colorSchemeSeed: const Color(0xff08473b),
+      brightness: Brightness.dark, useMaterial3: true),
+    home: const Home(),
+  );
+}
+
+String kindLabel(EntryKind k) => switch(k) {
+  EntryKind.income => 'إيداع', EntryKind.expense => 'صرف', EntryKind.transfer => 'تحويل'
+};
+
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override
+  State<Home> createState() => _HomeState();
+}
+class _HomeState extends State<Home> {
+  Store? store;
+  Map<int,String> wallets = {};
+  List<Entry> entries = [];
+  int page = 0;
+  bool loading = true, busy = false;
+  String? error;
+  String month = baghdadToday().substring(0,7);
+  @override
+  void initState() { super.initState(); start(); }
+  Future<void> start() async {
+    try {
+      store ??= await Store.open();
+      await refresh();
+    } catch (_) {
+      if (mounted) setState(() { loading = false; error = 'تعذر فتح السجل المحلي'; });
+    }
+  }
+  Future<void> refresh() async {
+    final w = await store!.wallets();
+    final e = await store!.entries();
+    if (mounted) setState(() { wallets = w; entries = e; loading = false; error = null; });
+  }
+  Future<void> mutate(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try { await action(); await refresh(); }
+    catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر إكمال العملية. راجع السجل قبل إعادة المحاولة.')));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> edit([Entry? old, EntryKind initial = EntryKind.expense]) async {
+    if (busy || wallets.isEmpty) return;
+    final e = await showDialog<Entry>(context: context,
+      builder: (_) => EntryDialog(wallets: wallets, old: old, initial: initial));
+    if (e != null && mounted) await mutate(() => store!.save(e));
+  }
+  Future<void> addWallet() async {
+    if (busy) return;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('محفظة جديدة'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 60,
+        decoration: const InputDecoration(labelText: 'اسم المحفظة')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('حفظ'))],
+    ));
+    controller.dispose();
+    if (name != null && name.isNotEmpty && mounted) await mutate(() => store!.addWallet(name));
+  }
+  Future<void> toggle(Entry e) async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(e.deleted ? 'استرجاع الحركة؟' : 'حذف الحركة؟'),
+      content: const Text('راح يتحدث رصيد المحفظة تلقائياً.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('تأكيد'))],
+    ));
+    if (ok == true && mounted) await mutate(() => store!.setDeleted(e.id!, !e.deleted));
+  }
+  Widget entryTile(Entry e) => ListTile(
+    leading: Icon(e.kind == EntryKind.transfer ? Icons.swap_horiz :
+      e.kind == EntryKind.income ? Icons.south_west : Icons.north_east),
+    title: Text(e.description),
+    subtitle: Text('${e.day} · ${wallets[e.wallet] ?? "—"}${e.destination == null ? "" : " ← ${wallets[e.destination] ?? "—"}"}'),
+    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
+      PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
+        if (v == 'edit') { edit(e); } else { toggle(e); }
+      }, itemBuilder: (_) => [
+        if (!e.deleted) const PopupMenuItem(value:'edit', child: Text('تعديل')),
+        PopupMenuItem(value:'toggle', child: Text(e.deleted ? 'استرجاع' : 'حذف')),
+      ]),
+    ]),
+  );
+  Widget summary(String label, int value, IconData icon) => Card(child: ListTile(
+    leading: Icon(icon), title: Text(label), subtitle: Text(money(value),
+      style: Theme.of(context).textTheme.titleLarge)));
+  @override
+  Widget build(BuildContext context) {
+    final bal = balances(entries, wallets.keys);
+    final active = entries.where((e) => !e.deleted).toList();
+    final trash = entries.where((e) => e.deleted).toList();
+    final monthly = active.where((e) => e.day.startsWith(month)).toList();
+    final months = {baghdadToday().substring(0,7), month, ...active.map((e) => e.day.substring(0,7))}.toList()
+      ..sort((a,b) => b.compareTo(a));
+    final categories = <String,int>{};
+    for (final e in monthly.where((e) => e.kind == EntryKind.expense)) {
+      categories.update(e.description, (n) => n + e.amount, ifAbsent: () => e.amount);
+    }
+    final sorted = categories.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
+    return Scaffold(
+      appBar: AppBar(title: const Text('مصاريفي'), actions: [
+        if (busy) const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 20,height:20,child:CircularProgressIndicator(strokeWidth:2))),
+      ]),
+      body: loading ? const Center(child:CircularProgressIndicator()) : error != null
+        ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(error!), TextButton(onPressed: start, child: const Text('إعادة المحاولة'))]))
+        : SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (page == 0) ...[
+            summary('رصيدي الكلي', bal.values.fold(0,(a,b)=>a+b), Icons.account_balance_wallet),
+            Row(children: [
+              Expanded(child: FilledButton.icon(onPressed: busy ? null : () => edit(),
+                icon:const Icon(Icons.remove), label:const Text('صرف'))),
+              const SizedBox(width:8),
+              Expanded(child: FilledButton.tonalIcon(onPressed: busy ? null : () => edit(null,EntryKind.income),
+                icon:const Icon(Icons.add), label:const Text('إيداع'))),
+            ]),
+            const SizedBox(height:12),
+            Text('آخر الحركات', style:Theme.of(context).textTheme.titleLarge),
+            if (active.isEmpty) const Padding(padding:EdgeInsets.all(24), child:Text('ماكو حركات مسجلة بعد.')),
+            ...active.take(8).map(entryTile),
+          ],
+          if (page == 1) ...[
+            Text('العمليات', style:Theme.of(context).textTheme.titleLarge),
+            if (active.isEmpty) const Text('ماكو عمليات.'),
+            ...active.map(entryTile),
+            const Divider(), Text('المحذوفات', style:Theme.of(context).textTheme.titleLarge),
+            if (trash.isEmpty) const Text('فارغة'),
+            ...trash.map(entryTile),
+          ],
+          if (page == 2) ...[
+            for(final w in wallets.entries) summary(w.value, bal[w.key] ?? 0, Icons.wallet),
+            OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
+            FilledButton.icon(onPressed:busy || wallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
+              icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين المحافظ')),
+          ],
+          if (page == 3) ...[
+            DropdownButton<String>(value:month, isExpanded:true, items:months.map((m) =>
+              DropdownMenuItem(value:m,child:Text(m))).toList(), onChanged:(m){if(m!=null)setState(()=>month=m);}),
+            summary('الدخل الشهري',totalFor(entries,EntryKind.income,month),Icons.trending_up),
+            summary('الصرف الشهري',totalFor(entries,EntryKind.expense,month),Icons.trending_down),
+            summary('صافي الشهر',totalFor(entries,EntryKind.income,month)-totalFor(entries,EntryKind.expense,month),Icons.insights),
+            Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
+            ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)))),
+          ],
+        ])),
+      bottomNavigationBar: NavigationBar(selectedIndex:page,onDestinationSelected:(n)=>setState(()=>page=n),destinations:const [
+        NavigationDestination(icon:Icon(Icons.home_outlined),label:'الرئيسية'),
+        NavigationDestination(icon:Icon(Icons.receipt_long),label:'العمليات'),
+        NavigationDestination(icon:Icon(Icons.wallet_outlined),label:'المحافظ'),
+        NavigationDestination(icon:Icon(Icons.bar_chart),label:'التقارير'),
+      ]),
+    );
+  }
+}
+
+class EntryDialog extends StatefulWidget {
+  final Map<int,String> wallets;
+  final Entry? old;
+  final EntryKind initial;
+  const EntryDialog({super.key,required this.wallets,this.old,required this.initial});
+  @override
+  State<EntryDialog> createState()=>_EntryDialogState();
+}
+class _EntryDialogState extends State<EntryDialog> {
+  late EntryKind kind;
+  late int wallet;
+  int? destination;
+  late String day;
+  late TextEditingController amount, description;
+  String? error;
+  @override
+  void initState() {
+    super.initState();
+    final e=widget.old;
+    kind=e?.kind ?? widget.initial; wallet=e?.wallet ?? widget.wallets.keys.first;
+    destination=e?.destination; day=e?.day ?? baghdadToday();
+    amount=TextEditingController(text:e?.amount.toString() ?? '');
+    description=TextEditingController(text:e?.description ?? '');
+  }
+  @override
+  void dispose(){amount.dispose();description.dispose();super.dispose();}
+  void submit(){
+    final n=parseAmount(amount.text);
+    if(n==null){setState(()=>error='اكتب مبلغ صحيح بالدينار');return;}
+    if(kind==EntryKind.transfer && (destination==null || destination==wallet)){
+      setState(()=>error='اختار محفظة ثانية');return;
+    }
+    final note=description.text.trim();
+    if(note.isEmpty && kind!=EntryKind.transfer){setState(()=>error='اكتب السبب');return;}
+    Navigator.pop(context,Entry(id:widget.old?.id,kind:kind,amount:n,wallet:wallet,
+      destination:kind==EntryKind.transfer?destination:null,
+      description:note.isEmpty?'تحويل':note,day:day));
+  }
+  @override
+  Widget build(BuildContext context)=>AlertDialog(
+    title:Text(widget.old==null?'حركة جديدة':'تعديل الحركة'),
+    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      DropdownButtonFormField<EntryKind>(value:kind,decoration:const InputDecoration(labelText:'نوع الحركة'),
+        items:EntryKind.values.where((k)=>k!=EntryKind.transfer || widget.wallets.length>1)
+          .map((k)=>DropdownMenuItem(value:k,child:Text(kindLabel(k)))).toList(),
+        onChanged:(k){if(k!=null)setState(()=>kind=k);}),
+      TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
+      TextField(controller:description,maxLength:100,decoration:const InputDecoration(labelText:'السبب أو الوصف')),
+      DropdownButtonFormField<int>(value:wallet,decoration:const InputDecoration(labelText:'المحفظة'),
+        items:widget.wallets.entries.map((w)=>DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),
+        onChanged:(w){if(w!=null)setState((){wallet=w;if(destination==w)destination=null;});}),
+      if(kind==EntryKind.transfer) DropdownButtonFormField<int>(key:ValueKey(wallet),value:destination,
+        decoration:const InputDecoration(labelText:'إلى محفظة'),
+        items:widget.wallets.entries.where((w)=>w.key!=wallet).map((w)=>DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),
+        onChanged:(w)=>setState(()=>destination=w)),
+      ListTile(contentPadding:EdgeInsets.zero,title:Text(day),trailing:const Icon(Icons.calendar_today),
+        onTap:()async{
+          final today=DateTime.parse(baghdadToday());
+          final d=await showDatePicker(context:context,initialDate:DateTime.parse(day),firstDate:DateTime(1900),lastDate:DateTime(today.year+10));
+          if(d!=null && mounted)setState(()=>day=dateKey(d));
+        }),
+      if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+    ])),
+    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+      FilledButton(onPressed:submit,child:const Text('حفظ'))],
+  );
+}
