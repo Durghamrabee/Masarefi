@@ -56,6 +56,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   String? lockError;
   bool loading = true, busy = false;
   bool handlingQuick=false;
+  String autoStatus='';
   String? error;
   String month = baghdadToday().substring(0,7);
   @override
@@ -155,6 +156,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر الترحيل؛ تحقق من الملف وأن السجل فارغ. لم يُستبدل السجل عند فشل التحقق.')));}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  Future<void> configureAutoBackup(bool enable)async{
+    if(busy)return;
+    final password=enable?await backupPassword(true):null;
+    if((enable&&password==null)||!mounted)return;
+    setState(()=>busy=true);
+    try{
+      final status=enable?await NativeTools.configureAutoBackup(await store!.exportBackup(),password!):await NativeTools.disableAutoBackup();
+      if(mounted)setState(()=>autoStatus=status);
+    }catch(_){if(mounted)setState(()=>autoStatus='تعذر إعداد النسخ التلقائي');}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
   Future<void> backup(bool restore,{bool encrypted=false})async{
     if(busy)return;
     if(restore){
@@ -225,6 +237,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final seed=int.tryParse(s['seed']??'')??0xff08473b;
       appearance.value=(theme,Color(seed));
       try{await NativeTools.updateWidget(s['widgetBalance']=='on'?money(balances(e,w.keys).values.fold<int>(0,(a,b)=>a+b)):null);}catch(_){}
+      try{
+        final today=baghdadToday();
+        final items=dues(c,p,offsetDay(today,92),includeUndated:false).where((d)=>d.period.compareTo(today)>=0).map((d)=>
+          {'id':'${d.commitment.id}:${d.period}','date':d.period,'name':d.commitment.name,'kind':commitmentLabel(d.commitment.kind)}).toList();
+        await NativeTools.updateDueAlerts(jsonEncode(items));
+      }catch(_){}
+      try{
+        final status=await NativeTools.autoBackup(await store!.exportBackup());
+        if(mounted)setState(()=>autoStatus=status);
+      }catch(_){if(mounted)setState(()=>autoStatus='تعذر النسخ التلقائي؛ صدّر نسخة يدوياً');}
     }
   }
   Future<void> mutate(Future<void> Function() action) async {
@@ -474,10 +496,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if(page==5)...[
             Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
             SwitchListTile(title:const Text('قفل بالبصمة أو رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
-            SwitchListTile(title:const Text('تذكير يومي على الهاتف'),subtitle:const Text('نحو التاسعة صباحاً بتوقيت بغداد؛ قد يؤخره النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
+            SwitchListTile(title:const Text('تذكير يومي على الهاتف'),subtitle:const Text('نحو التاسعة صباحاً؛ تنبيهات قبل الاستحقاق بثلاثة أيام وفي يومه، وقد يؤخرها النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
             ListTile(leading:const Icon(Icons.enhanced_encryption),title:const Text('تصدير نسخة مشفرة بكلمة مرور'),
               subtitle:const Text('يمكن اختيار Google Drive إذا كان مثبتاً. لا ترفع كلمة المرور مع الملف.'),
               onTap:busy?null:()=>backup(false,encrypted:true)),
+            ListTile(leading:const Icon(Icons.cloud_upload_outlined),title:const Text('إعداد النسخ المشفر التلقائي'),
+              subtitle:Text(autoStatus.isEmpty?'اختر ملفاً في Google Drive إن كان يدعم الكتابة المستمرة، أو مكاناً محلياً.':autoStatus),
+              onTap:busy?null:()=>configureAutoBackup(true)),
+            TextButton(onPressed:busy?null:()=>configureAutoBackup(false),child:const Text('إيقاف النسخ التلقائي')),
             ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة غير مشفرة'),onTap:busy?null:()=>backup(false)),
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
             const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),

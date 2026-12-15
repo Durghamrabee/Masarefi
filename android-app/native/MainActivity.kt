@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var exportText: String? = null
     private var reportBytes: ByteArray? = null
+    private var autoPassword: String? = null
     private val prefs get() = getSharedPreferences("masarefi_security", Context.MODE_PRIVATE)
     private val keyguard get() = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
@@ -66,6 +67,40 @@ class MainActivity : FlutterActivity() {
                         val enabled = call.arguments == true
                         if (enabled && !keyguard.isDeviceSecure) result.success(false)
                         else result.success(prefs.edit().putBoolean("lock", enabled).commit())
+                    }
+                    "dueAlerts" -> try {
+                        ReminderReceiver.updateSchedule(this,call.arguments as String)
+                        result.success(null)
+                    } catch (e: Exception) { result.error("ALERT", "Schedule unavailable", null) }
+                    "configureAutoBackup" -> {
+                        val data=call.argument<String>("data")
+                        val password=call.argument<String>("password")
+                        if(data==null || password==null)result.error("BACKUP","Invalid data",null)
+                        else {
+                            exportText=data
+                            autoPassword=password
+                            launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type="application/json"
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                                putExtra(Intent.EXTRA_TITLE,"Masarefi-auto-encrypted.json")
+                            },107,result)
+                        }
+                    }
+                    "autoBackup" -> {
+                        val data=call.arguments as? String
+                        if(data==null)result.error("BACKUP","Invalid data",null)
+                        else {
+                            pending=result
+                            Thread {
+                                val status=AutoBackup.update(this,data)
+                                runOnUiThread { pending=null;result.success(status) }
+                            }.start()
+                        }
+                    }
+                    "disableAutoBackup" -> {
+                        AutoBackup.disable(this)
+                        result.success("النسخ التلقائي متوقف")
                     }
                     "widget" -> {
                         FinanceWidget.updateBalance(this, call.arguments as? String)
@@ -176,6 +211,7 @@ class MainActivity : FlutterActivity() {
             pending = null
             exportText = null
             reportBytes = null
+            autoPassword = null
             result.error("LAUNCH", "Unable to open Android system screen", null)
         }
     }
@@ -183,9 +219,11 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Android activity result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode !in listOf(101, 102, 103, 105, 106)) return
+        if (requestCode !in listOf(101, 102, 103, 105, 106, 107)) return
         val result = pending ?: return
         pending = null
+        val password=autoPassword
+        autoPassword=null
         val content = exportText
         val report = reportBytes
         reportBytes = null
@@ -197,6 +235,16 @@ class MainActivity : FlutterActivity() {
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
             result.success(if (requestCode == 101 || requestCode == 106) false else null)
+            return
+        }
+        if(requestCode==107){
+            pending=result
+            val flags=(data?.flags ?: 0) and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            Thread {
+                val status=try{AutoBackup.configure(this,uri,flags,requireNotNull(content),requireNotNull(password))}
+                    catch(e:Exception){"تعذر إعداد النسخ؛ اختر مكاناً يسمح بالكتابة المستمرة"}
+                runOnUiThread{pending=null;result.success(status)}
+            }.start()
             return
         }
         try {

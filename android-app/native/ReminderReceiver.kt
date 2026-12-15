@@ -12,6 +12,9 @@ import android.content.Intent
 import android.os.Build
 import java.util.Calendar
 import java.util.TimeZone
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class ReminderReceiver : BroadcastReceiver() {
     companion object {
@@ -21,6 +24,11 @@ class ReminderReceiver : BroadcastReceiver() {
         private fun alarmIntent(c: Context) = PendingIntent.getBroadcast(c, 201,
             Intent(c, ReminderReceiver::class.java).setAction(ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun updateSchedule(c:Context,raw:String){
+            require(raw.length<=1000000)
+            JSONArray(raw)
+            preferences(c).edit().putString("schedule",DeviceSecrets.seal(raw)).apply()
+        }
         fun setEnabled(c: Context, enabled: Boolean) {
             preferences(c).edit().putBoolean("daily", enabled).apply()
             val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -58,5 +66,27 @@ class ReminderReceiver : BroadcastReceiver() {
                 .setContentText("راجع رصيدك والاستحقاقات والتنبيهات المالية.")
                 .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build())
         } catch (_: SecurityException) {}
+        try{
+            val raw=preferences(context).getString("schedule",null)?:return
+            val items=JSONArray(DeviceSecrets.unseal(raw))
+            val cal=Calendar.getInstance(TimeZone.getTimeZone("Asia/Baghdad"))
+            val fmt=SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).apply{timeZone=cal.timeZone}
+            val today=fmt.format(cal.time)
+            cal.add(Calendar.DAY_OF_YEAR,3)
+            val soon=fmt.format(cal.time)
+            for(i in 0 until items.length()){
+                val item=items.getJSONObject(i)
+                val date=item.getString("date")
+                if(date!=today&&date!=soon)continue
+                val key=item.getString("id")+":"+today
+                val id=(key.hashCode() and 0x3fffffff)+1000
+                @Suppress("DEPRECATION")
+                val notice=if(Build.VERSION.SDK_INT>=26)Notification.Builder(context,CHANNEL) else Notification.Builder(context)
+                manager.notify(id,notice.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(if(date==today)"استحقاق اليوم" else "استحقاق بعد ثلاثة أيام")
+                    .setContentText(item.getString("kind")+" · "+item.getString("name")+" · "+date)
+                    .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_SECRET).build())
+            }
+        }catch(_:Exception){}
     }
 }

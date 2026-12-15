@@ -16,6 +16,11 @@ class NativeTools {
   static Future<String> databaseKey({required bool create})async=>
     (await channel.invokeMethod<String>('databaseKey',create))!;
   static Future<String?> consumeQuickAction()=>channel.invokeMethod<String>('consumeQuickAction');
+  static Future<String> configureAutoBackup(String data,String password)async=>
+    (await channel.invokeMethod<String>('configureAutoBackup',{'data':data,'password':password}))??'لم يُحدد ملف';
+  static Future<String> autoBackup(String data)async=>(await channel.invokeMethod<String>('autoBackup',data))??'متوقف';
+  static Future<String> disableAutoBackup()async=>(await channel.invokeMethod<String>('disableAutoBackup'))??'متوقف';
+  static Future<void> updateDueAlerts(String data)=>channel.invokeMethod<void>('dueAlerts',data);
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
   static Future<bool> lockEnabled()=>_bool('lockEnabled');
