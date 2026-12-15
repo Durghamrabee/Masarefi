@@ -4,6 +4,7 @@ import 'finance.dart';
 import 'store.dart';
 import 'planning.dart';
 import 'planning_page.dart';
+import 'platform.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +33,7 @@ class Home extends StatefulWidget {
   @override
   State<Home> createState() => _HomeState();
 }
-class _HomeState extends State<Home> {
+class _HomeState extends State<Home> with WidgetsBindingObserver {
   Store? store;
   Map<int,String> wallets = {};
   List<Entry> entries = [];
@@ -40,11 +41,86 @@ class _HomeState extends State<Home> {
   List<Payment> payments=[];
   Map<String,String> settings={};
   int page = 0;
+  bool locked=true,lockEnabled=false,authenticating=false;
+  DateTime? backgroundAt;
+  String? lockError;
   bool loading = true, busy = false;
   String? error;
   String month = baghdadToday().substring(0,7);
   @override
-  void initState() { super.initState(); start(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    initialize();
+  }
+  @override
+  void dispose(){WidgetsBinding.instance.removeObserver(this);super.dispose();}
+  Future<void> initialize() async{
+    try{
+      lockEnabled=await NativeTools.lockEnabled();
+      if(!mounted)return;
+      setState(()=>locked=lockEnabled);
+      if(lockEnabled)await unlock();
+      else await start();
+    }catch(_){
+      if(mounted)setState(()=>lockError='تعذّر التحقق من إعدادات قفل التطبيق');
+    }
+  }
+  Future<void> unlock()async{
+    if(authenticating)return;
+    setState(()=>authenticating=true);
+    try{
+      final ok=await NativeTools.authenticate();
+      if(!mounted)return;
+      setState((){locked=!ok;lockError=ok?null:'لم يتم التحقق من قفل الهاتف';});
+      if(ok && store==null)await start();
+    }catch(_){if(mounted)setState(()=>lockError='تعذر التحقق');}
+    finally{if(mounted)setState(()=>authenticating=false);}
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.paused)backgroundAt=DateTime.now();
+    if(state==AppLifecycleState.resumed && lockEnabled && !authenticating &&
+       backgroundAt!=null && DateTime.now().difference(backgroundAt!).inSeconds>=30 && mounted){
+      setState(()=>locked=true);
+    }
+  }
+  Future<void> changeLock(bool enabled)async{
+    if(authenticating||busy)return;
+    setState(()=>authenticating=true);
+    try{
+      if(!await NativeTools.secure() || !await NativeTools.authenticate()){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('فعّل قفل الهاتف وأكّد هويتك أولاً')));
+        return;
+      }
+      if(await NativeTools.setLock(enabled) && mounted)setState(()=>lockEnabled=enabled);
+    }finally{if(mounted)setState(()=>authenticating=false);}
+  }
+  Future<void> backup(bool restore)async{
+    if(busy)return;
+    if(restore){
+      final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('استبدال جميع البيانات؟'),
+        content:const Text('صدّر نسخة من بياناتك الحالية أولاً. الاستيراد يستبدل كل السجلات والمحافظ والالتزامات.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('استبدال'))]));
+      if(ok!=true||!mounted)return;
+    }
+    setState(()=>busy=true);
+    try{
+      if(restore){
+        final data=await NativeTools.importBackup();
+        if(data==null)return;
+        await store!.restoreBackup(data);
+        await refresh();
+      }else{
+        if(!await NativeTools.exportBackup(await store!.exportBackup()))return;
+      }
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(restore?'تم استرجاع السجل':'تم تصدير النسخة')));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر إكمال النسخ؛ تحقق من صيغة الملف.')));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+
   Future<void> start() async {
     try {
       store ??= await Store.open();
@@ -67,7 +143,7 @@ class _HomeState extends State<Home> {
     try { await action(); await refresh(); }
     catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذّر إكمال العملية. راجع السجل قبل إعادة المحاولة.')));
+        const SnackBar(content: Text('تعذّر إكمال العملية. تأكد من رصيد المصدر وصحة البيانات وراجع السجل.')));
     } finally { if (mounted) setState(() => busy = false); }
   }
   Future<void> edit([Entry? old, EntryKind initial = EntryKind.expense]) async {
@@ -159,6 +235,12 @@ class _HomeState extends State<Home> {
       style: Theme.of(context).textTheme.titleLarge)));
   @override
   Widget build(BuildContext context) {
+    if(locked)return Scaffold(body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(
+      mainAxisSize:MainAxisSize.min,children:[
+        const Icon(Icons.lock_outline,size:48),const Text('مصاريفي · السجل مقفل'),
+        if(lockError!=null)Text(lockError!),
+        FilledButton(onPressed:authenticating?null:(lockEnabled?unlock:initialize),child:const Text('فتح')),
+      ]))));
     final bal = balances(entries, wallets.keys);
     final today=baghdadToday();
     final balance=bal.values.fold<int>(0,(a,b)=>a+b);
@@ -180,12 +262,21 @@ class _HomeState extends State<Home> {
     final sorted = categories.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
     return Scaffold(
       appBar: AppBar(title: const Text('مصاريفي'), actions: [
+        if(lockEnabled)IconButton(onPressed:()=>setState(()=>locked=true),icon:const Icon(Icons.lock_outline),tooltip:'قفل'),
+        IconButton(onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings),tooltip:'الإعدادات'),
         if (busy) const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 20,height:20,child:CircularProgressIndicator(strokeWidth:2))),
       ]),
       body: loading ? const Center(child:CircularProgressIndicator()) : error != null
         ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(error!), TextButton(onPressed: start, child: const Text('إعادة المحاولة'))]))
         : SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+          if(page==5)...[
+            Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
+            SwitchListTile(title:const Text('قفل باستخدام رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
+            ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة JSON'),onTap:busy?null:()=>backup(false)),
+            ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة JSON'),onTap:busy?null:()=>backup(true)),
+            const Text('ملف النسخة غير مشفر؛ احفظه بمكان خاص. حذف التطبيق قد يحذف سجله. لا تشارك نسخة تحتوي بياناتك المالية.'),
+          ],
           if (page == 0) ...[
             summary('رصيدي الكلي', balance, Icons.account_balance_wallet),
             summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
@@ -202,6 +293,9 @@ class _HomeState extends State<Home> {
               Expanded(child: FilledButton.tonalIcon(onPressed: busy ? null : () => edit(null,EntryKind.income),
                 icon:const Icon(Icons.add), label:const Text('إيداع'))),
             ]),
+            OutlinedButton.icon(onPressed:busy || wallets.length<2?null:()=>edit(null,EntryKind.transfer),
+              icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين الكاش والمحافظ')),
+            if(wallets.length<2)TextButton(onPressed:()=>setState(()=>page=2),child:const Text('أضف محفظة إلكترونية للبدء')),
             const SizedBox(height:12),
             Text('آخر الحركات', style:Theme.of(context).textTheme.titleLarge),
             if (active.isEmpty) const Padding(padding:EdgeInsets.all(24), child:Text('ماكو حركات مسجلة بعد.')),
@@ -269,7 +363,7 @@ class _HomeState extends State<Home> {
 
           ],
         ])),
-      bottomNavigationBar: NavigationBar(selectedIndex:page,onDestinationSelected:(n)=>setState(()=>page=n),destinations:const [
+      bottomNavigationBar: NavigationBar(selectedIndex:page==5?0:page,onDestinationSelected:(n)=>setState(()=>page=n),destinations:const [
         NavigationDestination(icon:Icon(Icons.home_outlined),label:'الرئيسية'),
         NavigationDestination(icon:Icon(Icons.receipt_long),label:'العمليات'),
         NavigationDestination(icon:Icon(Icons.wallet_outlined),label:'المحافظ'),
@@ -312,6 +406,7 @@ class _EntryDialogState extends State<EntryDialog> {
     if(kind==EntryKind.transfer && (destination==null || destination==wallet)){
       setState(()=>error='اختار محفظة ثانية');return;
     }
+    if(day.compareTo(baghdadToday())>0){setState(()=>error='الحركة الفعلية لا تكون بتاريخ مستقبلي');return;}
     final note=description.text.trim();
     if(note.isEmpty && kind!=EntryKind.transfer){setState(()=>error='اكتب السبب');return;}
     Navigator.pop(context,Entry(id:widget.old?.id,kind:kind,amount:n,wallet:wallet,
@@ -338,7 +433,8 @@ class _EntryDialogState extends State<EntryDialog> {
       ListTile(contentPadding:EdgeInsets.zero,title:Text(day),trailing:const Icon(Icons.calendar_today),
         onTap:()async{
           final today=DateTime.parse(baghdadToday());
-          final d=await showDatePicker(context:context,initialDate:DateTime.parse(day),firstDate:DateTime(1900),lastDate:DateTime(today.year+10));
+          final initial=DateTime.parse(day);
+          final d=await showDatePicker(context:context,initialDate:initial.isAfter(today)?today:initial,firstDate:DateTime(1900),lastDate:today);
           if(d!=null && mounted)setState(()=>day=dateKey(d));
         }),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),

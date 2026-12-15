@@ -1,0 +1,13 @@
+
+import 'package:flutter/services.dart';
+
+class NativeTools {
+  static const channel=MethodChannel('com.durghamrabee.masarefi/tools');
+  static Future<bool> exportBackup(String data)=>_bool('exportBackup',data);
+  static Future<String?> importBackup()=>channel.invokeMethod<String>('importBackup');
+  static Future<bool> secure()=>_bool('deviceSecure');
+  static Future<bool> authenticate()=>_bool('authenticate');
+  static Future<bool> lockEnabled()=>_bool('lockEnabled');
+  static Future<bool> setLock(bool enabled)=>_bool('setLock',enabled);
+  static Future<bool> _bool(String method,[Object? arg])async=>await channel.invokeMethod<bool>(method,arg)??false;
+}

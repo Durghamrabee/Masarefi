@@ -7,6 +7,7 @@ if [ -e android ]; then
   exit 1
 fi
 cp -R "$tmp/android" ./android
+cp native/MainActivity.kt android/app/src/main/kotlin/com/durghamrabee/masarefi/MainActivity.kt
 python3 - <<'PY'
 from pathlib import Path
 p = Path('android/app/src/main/AndroidManifest.xml')

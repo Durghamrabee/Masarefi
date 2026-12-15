@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'dart:convert';
 import 'finance.dart';
 import 'planning.dart';
 
@@ -95,17 +96,73 @@ class Store {
     await db.insert('wallets', {'name': name.trim()});
   }
   Future<void> save(Entry e) async {
-    if (e.id == null) {
-      await db.insert('entries', e.toMap());
-    } else {
-      if((await db.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
+    await db.transaction((tx) async {
+      if(e.id!=null && (await tx.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
         throw StateError('Linked payment must be reversed from commitments');
       }
-      final values = e.toMap()..remove('id')..remove('deleted');
-      final count = await db.update('entries', values,
-        where: 'id = ? AND deleted = 0', whereArgs: [e.id]);
-      if (count != 1) throw StateError('Entry unavailable');
+      if(e.kind==EntryKind.transfer){
+        final rows=(await tx.query('entries',where:'deleted=0')).map(Entry.fromMap).where((x)=>x.id!=e.id && x.day.compareTo(e.day)<=0);
+        final balance=balances(rows,[e.wallet])[e.wallet]??0;
+        if(balance<e.amount)throw StateError('Insufficient source balance');
+      }
+      if(e.id==null){
+        await tx.insert('entries',e.toMap());
+      } else {
+        final values=e.toMap()..remove('id')..remove('deleted');
+        final count=await tx.update('entries',values,where:'id=? AND deleted=0',whereArgs:[e.id]);
+        if(count!=1)throw StateError('Entry unavailable');
+      }
+    });
+  }
+  static const backupTables=['wallets','entries','commitments','payments','settings'];
+  Future<String> exportBackup() async => db.transaction((tx) async {
+    final data=<String,Object?>{'format':'masarefi-backup','version':2};
+    for(final name in backupTables){data[name]=await tx.query(name);}
+    return jsonEncode(data);
+  });
+  Future<void> restoreBackup(String raw) async {
+    final value=jsonDecode(raw);
+    if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || value['version']!=2) {
+      throw const FormatException('Unsupported backup');
     }
+    final data=<String,List<Map<String,Object?>>>{};
+    for(final name in backupTables){
+      final rows=value[name];
+      if(rows is! List || rows.length>200000)throw const FormatException('Invalid rows');
+      data[name]=rows.map((r)=>Map<String,Object?>.from(r as Map)).toList();
+    }
+    if(data['wallets']!.isEmpty)throw const FormatException('Missing wallets');
+    for(final e in data['entries']!){Entry.fromMap(e);}
+    for(final c in data['commitments']!){Commitment.fromMap(c);}
+    await db.transaction((tx) async {
+      for(final name in backupTables.reversed){await tx.delete(name);}
+      for(final name in backupTables){
+        for(final row in data[name]!){await tx.insert(name,row);}
+      }
+      final cs=await commitments(tx),ps=await payments(tx);
+      final es={for(final row in await tx.query('entries'))row['id'] as int:Entry.fromMap(row)};
+      final byId={for(final c in cs)c.id:c};
+      for(final p in ps){
+        final c=byId[p.commitment]!,e=es[p.entry]!;
+        if(e.kind!=(c.outgoing?EntryKind.expense:EntryKind.income))throw const FormatException('Invalid payment direction');
+        if(c.repeat==Repeat.none && p.period!=periodAt(c,0))throw const FormatException('Invalid payment period');
+        if(c.repeat!=Repeat.none){
+          if(!validDay(p.period))throw const FormatException('Invalid payment date');
+          final d=DateTime.parse(p.period),a=DateTime.parse(c.due!);
+          final months=(d.year-a.year)*12+d.month-a.month;
+          final step=c.repeat==Repeat.yearly?12:1;
+          if(months<0 || months%step!=0 || periodAt(c,months~/step)!=p.period)throw const FormatException('Invalid recurrence');
+        }
+        if(remaining(c,ps,p.period)<0)throw const FormatException('Overpayment');
+      }
+      final settingsRows=await tx.query('settings');
+      for(final s in settingsRows){
+        if(['reserve','goal'].contains(s['key'])){
+          final v=int.tryParse(s['value'] as String);
+          if(v==null||v<0||v>1000000000000)throw const FormatException('Invalid reserve');
+        }
+      }
+    });
   }
   Future<void> setDeleted(int id, bool deleted) async {
     if((await db.query('payments',where:'entry=?',whereArgs:[id])).isNotEmpty){
