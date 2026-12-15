@@ -4,15 +4,20 @@ import 'finance.dart';
 import 'planning.dart';
 
 class CommitmentDialog extends StatefulWidget {
-  const CommitmentDialog({super.key});
+  final Commitment? old;
+  final bool hasPayments;
+  const CommitmentDialog({super.key,this.old,this.hasPayments=false});
   @override
   State<CommitmentDialog> createState()=>_CommitmentDialogState();
 }
 class _CommitmentDialogState extends State<CommitmentDialog>{
-  final name=TextEditingController(),amount=TextEditingController();
-  CommitmentKind kind=CommitmentKind.payable;
-  Repeat repeat=Repeat.monthly;
-  String? due,error;
+  late final name=TextEditingController(text:widget.old?.name??'');
+  late final amount=TextEditingController(text:widget.old?.amount.toString()??'');
+  late CommitmentKind kind=widget.old?.kind??CommitmentKind.payable;
+  late Repeat repeat=widget.old?.repeat==Repeat.yearly?Repeat.yearly:Repeat.monthly;
+  late String? due=widget.old?.due;
+  String? error;
+  bool get fixedSchedule=>widget.hasPayments&&widget.old?.repeat!=Repeat.none;
   @override
   void dispose(){name.dispose();amount.dispose();super.dispose();}
   void submit(){
@@ -24,24 +29,25 @@ class _CommitmentDialogState extends State<CommitmentDialog>{
       repeat:kind==CommitmentKind.subscription?repeat:Repeat.none));
   }
   @override
-  Widget build(BuildContext context)=>AlertDialog(title:const Text('التزام أو مستحق جديد'),
+  Widget build(BuildContext context)=>AlertDialog(title:Text(widget.old==null?'التزام أو مستحق جديد':'تعديل الالتزام'),
     content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<CommitmentKind>(value:kind,items:CommitmentKind.values.map((k)=>
         DropdownMenuItem(value:k,child:Text(commitmentLabel(k)))).toList(),
-        onChanged:(v){if(v!=null)setState(()=>kind=v);}),
+        onChanged:widget.hasPayments?null:(v){if(v!=null)setState(()=>kind=v);}),
       TextField(controller:name,maxLength:80,decoration:const InputDecoration(labelText:'الاسم / المشروع')),
-      TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
+      TextField(controller:amount,enabled:!fixedSchedule,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
       if(kind==CommitmentKind.subscription)
         DropdownButtonFormField<Repeat>(value:repeat,items:const [
           DropdownMenuItem(value:Repeat.monthly,child:Text('شهري')),
           DropdownMenuItem(value:Repeat.yearly,child:Text('سنوي')),
-        ],onChanged:(v){if(v!=null)setState(()=>repeat=v);}),
-      ListTile(title:Text(due??'موعد الاستحقاق'),trailing:IconButton(icon:const Icon(Icons.clear),onPressed:()=>setState(()=>due=null)),
-        onTap:()async{
+        ],onChanged:fixedSchedule?null:(v){if(v!=null)setState(()=>repeat=v);}),
+      ListTile(title:Text(due??'موعد الاستحقاق'),trailing:IconButton(icon:const Icon(Icons.clear),onPressed:fixedSchedule?null:()=>setState(()=>due=null)),
+        onTap:fixedSchedule?null:()async{
           final d=await showDatePicker(context:context,initialDate:DateTime.parse(due??baghdadToday()),
             firstDate:DateTime(1900),lastDate:DateTime(2200,12,31));
           if(d!=null && mounted)setState(()=>due=dateKey(d));
         }),
+      if(fixedSchedule)const Text('لهذا الاشتراك دفعات سابقة. أوقفه وأنشئ اشتراكاً جديداً لتغيير السعر أو الدورة.'),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:submit,child:const Text('حفظ'))]);

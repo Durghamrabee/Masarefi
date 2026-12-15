@@ -1,7 +1,7 @@
 name: masarefi
 description: Masarefi offline personal finance app.
 publish_to: none
-version: 0.10.0+10
+version: 0.11.0+11
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:

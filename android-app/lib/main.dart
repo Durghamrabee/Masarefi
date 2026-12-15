@@ -10,6 +10,7 @@ import 'extras.dart';
 import 'extras_page.dart';
 import 'foreign.dart';
 import 'foreign_page.dart';
+import 'safety.dart';
 import 'dart:convert';
 
 final appearance=ValueNotifier<(ThemeMode,Color)>((ThemeMode.system,const Color(0xff08473b)));
@@ -46,6 +47,8 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   Store? store;
   Map<int,String> wallets = {};
+  Set<int> archivedWallets={};
+  Map<int,String> get activeWallets=>Map.fromEntries(wallets.entries.where((w)=>!archivedWallets.contains(w.key)));
   List<Entry> entries = [];
   List<Commitment> commitments=[];
   List<Payment> payments=[];
@@ -227,12 +230,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   Future<void> refresh() async {
     final w = await store!.wallets();
+    final archived=await store!.archivedWallets();
     final e = await store!.entries();
     final c=await store!.commitments();
     final p=await store!.payments();
     final s=await store!.settings();
     if (mounted) {
-      setState(() { wallets = w; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
+      setState(() { wallets = w; archivedWallets=archived; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
       final theme=ThemeMode.values.where((x)=>x.name==s['theme']).firstOrNull??ThemeMode.system;
       final seed=int.tryParse(s['seed']??'')??0xff08473b;
       appearance.value=(theme,Color(seed));
@@ -259,10 +263,61 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     } finally { if (mounted) setState(() => busy = false); }
   }
   Future<void> edit([Entry? old, EntryKind initial = EntryKind.expense,String purpose='normal']) async {
-    if (busy || wallets.isEmpty) return;
+    if (busy || activeWallets.isEmpty) return;
+    if(old!=null && (archivedWallets.contains(old.wallet)||archivedWallets.contains(old.destination))){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أعد تفعيل المحفظة أولاً لتعديل الحركة')));return;
+    }
     final e = await showDialog<Entry>(context: context,
-      builder: (_) => EntryDialog(wallets: wallets, old: old, initial: initial,purpose:purpose));
-    if (e != null && mounted) await mutate(() => store!.save(e));
+      builder: (_) => EntryDialog(wallets: activeWallets, old: old, initial: initial,purpose:purpose));
+    if (e != null && mounted) await saveChecked(e);
+  }
+  Future<void> saveChecked(Entry e)async{
+    var duplicate=false;
+    if(busy)return;
+    setState(()=>busy=true);
+    try{await store!.save(e);await refresh();}
+    on DuplicateEntry{duplicate=true;}
+    catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر حفظ الحركة؛ راجع الرصيد والبيانات')));}
+    finally{if(mounted)setState(()=>busy=false);}
+    if(duplicate&&mounted){
+      final ok=await confirm('حركة مشابهة موجودة','المبلغ والتاريخ والمحفظة والوصف متطابقة. هل هذه حركة مستقلة فعلاً؟');
+      if(ok&&mounted)await mutate(()=>store!.save(e,allowDuplicate:true));
+    }
+  }
+  Future<bool> confirm(String title,String body)async=>await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+    title:Text(title),content:Text(body),actions:[
+      TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+      FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))]))??false;
+  Future<void> renameWallet(int id,String name)async{
+    final v=await showDialog<String>(context:context,builder:(_)=>WalletNameDialog(name:name));
+    if(v!=null&&mounted)await mutate(()=>store!.renameWallet(id,v));
+  }
+  Future<void> toggleWallet(int id)async{
+    final archive=!archivedWallets.contains(id);
+    if(archive&&!await confirm('أرشفة المحفظة','يشترط أن يكون الرصيد صفراً. تبقى جميع الحركات السابقة محفوظة.'))return;
+    if(mounted)await mutate(()=>store!.archiveWallet(id,archive));
+  }
+  Future<void> showAudit()async{
+    final rows=await store!.audit();
+    if(!mounted)return;
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('سجل التدقيق — آخر 200 حدث'),
+      content:SizedBox(width:420,height:480,child:ListView(children:[
+        for(final row in rows)ExpansionTile(
+          title:Text('${auditEntity(row["entity"])} · ${auditAction(row["action"])}'),
+          subtitle:Text('${row["at"]} بالتوقيت العالمي · رقم ${row["row_key"]}'),
+          children:[if(row['before_data']!=null)SelectableText(auditDetails(row['before_data'] as String)),
+            if(row['after_data']!=null)SelectableText(auditDetails(row['after_data'] as String))]),
+        if(rows.isEmpty)const Text('لا توجد تعديلات مسجلة منذ التحديث.'),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
+  }
+  Future<void> checkLedger()async{
+    try{
+      final issues=await store!.checkLedger();
+      if(!mounted)return;
+      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('فحص سلامة السجل'),
+        content:SingleChildScrollView(child:Text(issues.isEmpty?'لم تظهر مشاكل في الفحوص المنفذة.':issues.join('\n\n'))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فحص قاعدة البيانات')));}
   }
   ExtraState get extras=>ExtraState.decode(settings['extras']);
   String query='';
@@ -298,9 +353,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     await mutate(()=>store!.saveExtras(extras.withTemplate(t),settings['extras']));
   }
   Future<void> postTemplate(Recurring t)async{
-    if(busy || !wallets.containsKey(t.wallet))return;
-    final entry=await showDialog<Entry>(context:context,builder:(_)=>EntryDialog(wallets:wallets,old:t.entry(baghdadToday()),initial:t.kind));
-    if(entry!=null&&mounted)await mutate(()=>store!.save(entry));
+    if(busy || !activeWallets.containsKey(t.wallet))return;
+    final entry=await showDialog<Entry>(context:context,builder:(_)=>EntryDialog(wallets:activeWallets,old:t.entry(baghdadToday()),initial:t.kind));
+    if(entry!=null&&mounted)await saveChecked(entry);
   }
   Future<void> receipt(Entry e)async{
     if(busy||e.id==null)return;
@@ -351,6 +406,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(g.due!=null)ListTile(title:Text('الموعد: ${g.due}'),subtitle:Text('المطلوب يومياً: ${money(g.dailyNeeded(baghdadToday()))}')),
       Wrap(spacing:8,children:[
         TextButton(onPressed:busy?null:()=>editGoal(g),child:const Text('تعديل')),
+        TextButton(onPressed:busy||g.saved!=0?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(true)),settings['extras'])),child:const Text('أرشفة')),
+        if(g.saved!=0)const Text('اسحب الحجز قبل الأرشفة'),
         FilledButton(onPressed:busy?null:()=>moveSaving(g,false),child:const Text('ادخار')),
         OutlinedButton(onPressed:busy||g.saved==0?null:()=>moveSaving(g,true),child:const Text('سحب')),
       ]),
@@ -396,13 +453,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ]),
     ]),
   );
-  Future<void> addCommitment() async {
-    final c=await showDialog<Commitment>(context:context,builder:(_)=>const CommitmentDialog());
-    if(c!=null && mounted) await mutate(()=>store!.addCommitment(c));
+  Future<void> addCommitment([Commitment? old]) async {
+    final c=await showDialog<Commitment>(context:context,builder:(_)=>CommitmentDialog(old:old,hasPayments:old!=null&&payments.any((p)=>p.commitment==old.id)));
+    if(c!=null && mounted) await mutate(()=>old==null?store!.addCommitment(c):store!.editCommitment(old.id!,c));
+  }
+  Future<void> toggleCommitment(Commitment c)async{
+    if(!c.archived&&!await confirm('نقل الالتزام إلى الأرشيف','يتوقف احتساب الالتزام في الخطة والتنبيهات، لكن جميع الدفعات السابقة تبقى مسجلة.'))return;
+    if(mounted)await mutate(()=>store!.archiveCommitment(c.id!,!c.archived));
   }
   Future<void> payCommitment(Commitment c,String period) async{
+    if(activeWallets.isEmpty)return;
     final p=await showDialog<PaymentInput>(context:context,builder:(_)=>PaymentDialog(
-      wallets:wallets,max:remaining(c,payments,period),outgoing:c.outgoing));
+      wallets:activeWallets,max:remaining(c,payments,period),outgoing:c.outgoing));
     if(p!=null && mounted)await mutate(()=>store!.pay(c.id!,period,p.amount,p.wallet,baghdadToday()));
   }
   Future<void> changeReserve(String key,String label)async{
@@ -432,8 +494,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         if(!c.archived && period!=null) FilledButton(onPressed:busy?null:()=>payCommitment(c,period),child:Text(c.outgoing?'تسديد':'قبض')),
         for(final p in history) ListTile(title:Text('دفعة ${money(p.amount)}'),subtitle:Text(p.period.isEmpty?'بدون موعد':p.period),
           trailing:TextButton(onPressed:busy?null:()=>reverse(p),child:const Text('إلغاء الدفعة'))),
-        TextButton(onPressed:busy?null:()=>mutate(()=>store!.archiveCommitment(c.id!,!c.archived)),
-          child:Text(c.archived?'إعادة التفعيل':'إيقاف المتابعة')),
+        if(!c.archived)TextButton(onPressed:busy?null:()=>addCommitment(c),child:const Text('تعديل الالتزام')),
+        TextButton(onPressed:busy?null:()=>toggleCommitment(c),
+          child:Text(c.archived?'استعادة الالتزام':'نقل إلى الأرشيف')),
       ]));
   }
   Widget summary(String label, int value, IconData icon) => Card(child: ListTile(
@@ -508,6 +571,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
             const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),
             ListTile(leading:const Icon(Icons.move_to_inbox),title:const Text('ترحيل الأرصدة من البوت V5'),onTap:busy?null:importV5),
+            ListTile(leading:const Icon(Icons.fact_check_outlined),title:const Text('فحص سلامة السجل'),onTap:busy?null:checkLedger),
+            ListTile(leading:const Icon(Icons.history),title:const Text('سجل التدقيق'),onTap:busy?null:showAudit),
             const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
             ListTile(title:const Text('المظهر'),trailing:DropdownButton<ThemeMode>(value:appearance.value.$1,items:const [
               DropdownMenuItem(value:ThemeMode.system,child:Text('النظام')),
@@ -538,9 +603,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               Expanded(child: FilledButton.tonalIcon(onPressed: busy ? null : () => edit(null,EntryKind.income),
                 icon:const Icon(Icons.add), label:const Text('إيداع'))),
             ]),
-            OutlinedButton.icon(onPressed:busy || wallets.length<2?null:()=>edit(null,EntryKind.transfer),
+            OutlinedButton.icon(onPressed:busy || activeWallets.length<2?null:()=>edit(null,EntryKind.transfer),
               icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين الكاش والمحافظ')),
-            if(wallets.length<2)TextButton(onPressed:()=>setState(()=>page=2),child:const Text('أضف محفظة إلكترونية للبدء')),
+            if(activeWallets.length<2)TextButton(onPressed:()=>setState(()=>page=2),child:const Text('أضف محفظة إلكترونية للبدء')),
             const SizedBox(height:12),
             Text('آخر الحركات', style:Theme.of(context).textTheme.titleLarge),
             if (active.isEmpty) const Padding(padding:EdgeInsets.all(24), child:Text('ماكو حركات مسجلة بعد.')),
@@ -567,7 +632,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ...trash.map(entryTile),
           ],
           if (page == 2) ...[
-            for(final w in wallets.entries) summary(w.value, bal[w.key] ?? 0, Icons.wallet),
+            for(final w in activeWallets.entries)Card(child:ListTile(
+              leading:const Icon(Icons.wallet),title:Text(w.value),subtitle:Text(money(bal[w.key]??0)),
+              trailing:PopupMenuButton<String>(onSelected:(v)=>v=='rename'?renameWallet(w.key,w.value):toggleWallet(w.key),
+                itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('تعديل الاسم')),PopupMenuItem(value:'archive',child:Text('أرشفة'))]))),
+            if(archivedWallets.isNotEmpty)ExpansionTile(title:const Text('المحافظ المؤرشفة'),children:[
+              for(final w in wallets.entries.where((w)=>archivedWallets.contains(w.key)))ListTile(title:Text(w.value),
+                subtitle:Text(money(bal[w.key]??0)),trailing:TextButton(onPressed:busy?null:()=>toggleWallet(w.key),child:const Text('استعادة'))),
+            ]),
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'opening'),child:const Text('إدخال رصيد افتتاحي')),
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'adjustment'),child:const Text('تسوية الرصيد بالفرق (+ أو −)')),
             const Divider(),Text('العملات الأجنبية',style:Theme.of(context).textTheme.titleLarge),
@@ -585,7 +657,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ])),
             const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
-            FilledButton.icon(onPressed:busy || wallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
+            FilledButton.icon(onPressed:busy || activeWallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
               icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين المحافظ')),
           ],
           if (page == 3) ...[
@@ -622,7 +694,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
           if(page==4)...[
             FilledButton.icon(onPressed:busy?null:addCommitment,icon:const Icon(Icons.add),label:const Text('دين / اشتراك / مستحق جديد')),
-            for(final c in commitments) commitmentCard(c),
+            for(final c in commitments.where((c)=>!c.archived)) commitmentCard(c),
+            if(commitments.any((c)=>c.archived))ExpansionTile(title:const Text('أرشيف الالتزامات'),children:[for(final c in commitments.where((c)=>c.archived))commitmentCard(c)]),
             if(commitments.isEmpty)const Text('لا توجد التزامات مسجلة.'),
             const Divider(),Text('خطة الثلاثين يوماً',style:Theme.of(context).textTheme.titleLarge),
             summary('الالتزامات المستحقة',plan.outstanding,Icons.event_note),
@@ -639,7 +712,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               Text('تم حجز ${(manualReserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
             ],
             const Divider(),ListTile(title:const Text('أهداف الادخار المتعددة'),trailing:const Icon(Icons.add),onTap:busy?null:()=>editGoal()),
-            for(final g in extras.goals)savingCard(g),
+            for(final g in extras.goals.where((g)=>!g.archived))savingCard(g),
+            if(extras.goals.any((g)=>g.archived))ExpansionTile(title:const Text('أرشيف أهداف الادخار'),children:[
+              for(final g in extras.goals.where((g)=>g.archived))ListTile(title:Text(g.name),trailing:TextButton(onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(false)),settings['extras'])),child:const Text('استعادة'))),
+            ]),
             const Text('حجز الادخار لا ينقل المال فعلياً؛ لا تكرر نفس المبلغ في الحجز القديم.'),
             Simulator(available:plan.available,balance:balance),
             const InstallmentCalculator(),
@@ -788,4 +864,28 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog>{
         if(v.length<12||v.length>256||(widget.confirm&&v!=again.text)){setState(()=>error='كلمة المرور قصيرة أو غير متطابقة');return;}
         Navigator.pop(context,v);
       },child:const Text('متابعة'))]);
+}
+
+String auditEntity(Object? key)=>switch(key){'wallets'=>'المحافظ','entries'=>'الحركات','commitments'=>'الالتزامات','payments'=>'الدفعات','settings'=>'الإعدادات والأهداف',_=>'سجل'};
+String auditAction(Object? key)=>switch(key){'INSERT'=>'إضافة','UPDATE'=>'تعديل','DELETE'=>'حذف',_=>'حدث'};
+String auditDetails(String raw){
+  final map=jsonDecode(raw) as Map;
+  const labels={'id':'الرقم','name':'الاسم','kind':'النوع','amount':'المبلغ','wallet':'المحفظة','destination':'الوجهة','description':'الوصف','day':'التاريخ','deleted':'محذوف','category':'التصنيف','purpose':'الغرض','fee':'العمولة','due':'الموعد','repeat':'التكرار','archived':'مؤرشف','entry':'الحركة','commitment':'الالتزام','period':'الفترة','key':'المفتاح'};
+  const values={'income':'إيداع','expense':'صرف','transfer':'تحويل','normal':'عادي','opening':'افتتاحي','adjustment':'تسوية','payable':'دين عليّ','receivable':'دين إليّ','fee':'مستحق','subscription':'اشتراك','none':'بلا تكرار','monthly':'شهري','yearly':'سنوي'};
+  return map.entries.map((e)=>'${labels[e.key]??e.key}: ${values[e.value]??e.value??"—"}').join('\n');
+}
+class WalletNameDialog extends StatefulWidget{
+  final String name;
+  const WalletNameDialog({super.key,required this.name});
+  @override
+  State<WalletNameDialog> createState()=>_WalletNameDialogState();
+}
+class _WalletNameDialogState extends State<WalletNameDialog>{
+  late final controller=TextEditingController(text:widget.name);
+  @override
+  void dispose(){controller.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>AlertDialog(title:const Text('تعديل اسم المحفظة'),content:TextField(controller:controller,maxLength:60),
+    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+      FilledButton(onPressed:(){if(controller.text.trim().isNotEmpty)Navigator.pop(context,controller.text.trim());},child:const Text('حفظ'))]);
 }

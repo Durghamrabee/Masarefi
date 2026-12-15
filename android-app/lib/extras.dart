@@ -16,15 +16,18 @@ class SavingGoal {
   final int target;
   final String? due;
   final List<SavingMove> moves;
-  SavingGoal(this.id,this.name,this.target,this.due,List<SavingMove> moves):moves=List.unmodifiable(moves){
+  final bool archived;
+  SavingGoal(this.id,this.name,this.target,this.due,List<SavingMove> moves,{this.archived=false}):moves=List.unmodifiable(moves){
     if(id.isEmpty||name.trim().isEmpty||target<=0||target>1000000000000||
        (due!=null&&!validDay(due!)))throw ArgumentError('Invalid goal');
     var running=0;
     for(final m in moves){running+=m.amount;if(running<0||running>1000000000000)throw ArgumentError('Invalid saving balance');}
+    if(archived&&running!=0)throw ArgumentError('Archived goal has reserve');
   }
   int get saved=>moves.fold<int>(0,(n,m)=>n+m.amount);
-  SavingGoal edit(String name,int target,String? due)=>SavingGoal(id,name,target,due,moves);
-  SavingGoal move(int amount,String day)=>SavingGoal(id,name,target,due,[...moves,SavingMove(amount,day)]);
+  SavingGoal edit(String name,int target,String? due)=>SavingGoal(id,name,target,due,moves,archived:archived);
+  SavingGoal move(int amount,String day)=>SavingGoal(id,name,target,due,[...moves,SavingMove(amount,day)],archived:archived);
+  SavingGoal archive(bool value)=>SavingGoal(id,name,target,due,moves,archived:value);
   int dailyNeeded(String today){
     if(saved>=target)return 0;
     if(due==null)return 0;
@@ -33,8 +36,8 @@ class SavingGoal {
     return (target-saved+n-1)~/n;
   }
   factory SavingGoal.fromJson(Map m)=>SavingGoal(m['id'] as String,m['name'] as String,m['target'] as int,
-    m['due'] as String?,(m['moves'] as List).map((x)=>SavingMove.fromJson(x as Map)).toList());
-  Map<String,Object?> toJson()=>{'id':id,'name':name,'target':target,'due':due,'moves':moves.map((x)=>x.toJson()).toList()};
+    m['due'] as String?,(m['moves'] as List).map((x)=>SavingMove.fromJson(x as Map)).toList(),archived:m['archived']==true);
+  Map<String,Object?> toJson()=>{'id':id,'name':name,'target':target,'due':due,'moves':moves.map((x)=>x.toJson()).toList(),'archived':archived};
 }
 
 class ExtraState {

@@ -7,6 +7,7 @@ import 'finance.dart';
 import 'planning.dart';
 import 'extras.dart';
 import 'foreign.dart';
+import 'safety.dart';
 
 class Store {
   final Database db;
@@ -53,8 +54,8 @@ class Store {
   }
   static Future<Store> openAt(String path,String? password)async{
     final db = await openDatabase(path,password:password,
-      version: 3,
-      onUpgrade: (db, old, _) async { if(old<2) await createPlanning(db); if(old<3)await createExtras(db); },
+      version: 4,
+      onUpgrade: (db, old, _) async { if(old<2) await createPlanning(db); if(old<3)await createExtras(db); if(old<4)await createSafety(db); },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
         await db.execute('CREATE TABLE wallets(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
@@ -75,8 +76,93 @@ class Store {
         await db.insert('wallets', {'name': 'كاش'});
         await createPlanning(db);
         await createExtras(db);
+        await createSafety(db);
       });
     return Store(db);
+  }
+  static Future<void> createSafety(DatabaseExecutor db)async{
+    await db.execute('ALTER TABLE wallets ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))');
+    await db.execute("""CREATE TABLE audit(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL, entity TEXT NOT NULL, row_key TEXT NOT NULL,
+      action TEXT NOT NULL, before_data TEXT, after_data TEXT
+    )""");
+    await auditTriggers(db,true);
+  }
+  static const auditColumns={
+    'wallets':['id','name','archived'],
+    'entries':['id','kind','amount','wallet','destination','description','day','deleted','category','purpose','fee'],
+    'commitments':['id','kind','name','amount','due','repeat','archived'],
+    'payments':['entry','commitment','period'],
+    'settings':['key'],
+  };
+  static Future<void> auditTriggers(DatabaseExecutor db,bool enable)async{
+    for(final table in auditColumns.keys){
+      final key=table=='settings'?'key':table=='payments'?'entry':'id';
+      for(final event in ['INSERT','UPDATE','DELETE']){
+        final trigger='audit_${table}_${event.toLowerCase()}';
+        if(!enable){await db.execute('DROP TRIGGER IF EXISTS $trigger');continue;}
+        String data(String prefix)=>'json_object('+auditColumns[table]!.map((col)=>"'$col',$prefix.$col").join(',')+')';
+        final before=event=='INSERT'?'NULL':data('OLD');
+        final after=event=='DELETE'?'NULL':data('NEW');
+        final row=event=='DELETE'?'OLD':'NEW';
+        // Settings may hold images or large records; only their key is logged.
+        await db.execute("""CREATE TRIGGER $trigger AFTER $event ON $table
+          BEGIN INSERT INTO audit(at,entity,row_key,action,before_data,after_data)
+          VALUES(strftime('%Y-%m-%d %H:%M:%f','now'), '$table', CAST($row.$key AS TEXT),'$event',$before,$after); END""");
+      }
+    }
+  }
+  Future<List<Map<String,Object?>>> audit([int limit=200])=>db.query('audit',orderBy:'id DESC',limit:limit);
+  Future<Set<int>> archivedWallets()async=>(await db.query('wallets',where:'archived=1')).map((r)=>r['id'] as int).toSet();
+  Future<void> renameWallet(int id,String name)async{
+    if(name.trim().isEmpty||name.trim().length>60)throw ArgumentError('Invalid wallet');
+    if(await db.update('wallets',{'name':name.trim()},where:'id=?',whereArgs:[id])!=1)throw StateError('Missing wallet');
+  }
+  Future<void> archiveWallet(int id,bool archive)async{
+    await db.transaction((tx)async{
+      if(archive){
+        final es=(await tx.query('entries')).map(Entry.fromMap);
+        if(balances(es,[id])[id]!=0)throw StateError('Wallet has balance');
+        if((await tx.query('wallets',where:'archived=0')).length<=1)throw StateError('Last wallet');
+      }
+      if(await tx.update('wallets',{'archived':archive?1:0},where:'id=?',whereArgs:[id])!=1)throw StateError('Missing wallet');
+    });
+  }
+  Future<void> requireActiveWallet(DatabaseExecutor tx,int id)async{
+    if((await tx.query('wallets',where:'id=? AND archived=0',whereArgs:[id])).isEmpty)throw StateError('Wallet archived or missing');
+  }
+  Future<void> editCommitment(int id,Commitment c)async{
+    await db.transaction((tx)async{
+      final rows=await tx.query('commitments',where:'id=? AND archived=0',whereArgs:[id]);
+      if(rows.length!=1)throw StateError('Missing commitment');
+      final old=Commitment.fromMap(rows.single);
+      final ps=await payments(tx);
+      if(!canChangeCommitment(old,c,ps))throw StateError('Existing payments would be invalid');
+      final values=c.toMap()..remove('archived');
+      await tx.update('commitments',values,where:'id=?',whereArgs:[id]);
+      if(old.repeat==Repeat.none&&c.repeat==Repeat.none&&old.due!=c.due){
+        await tx.update('payments',{'period':c.due??''},where:'commitment=?',whereArgs:[id]);
+      }
+    });
+  }
+  Future<List<String>> checkLedger()async{
+    return db.transaction((tx)async{
+      final errors=<String>[];
+      final integrity=await tx.rawQuery('PRAGMA integrity_check');
+      if(integrity.length!=1||integrity.first.values.first!='ok')errors.add('فشل فحص بنية قاعدة البيانات');
+      if((await tx.rawQuery('PRAGMA foreign_key_check')).isNotEmpty)errors.add('روابط سجلات غير سليمة');
+      final es=(await tx.query('entries')).map(Entry.fromMap).toList();
+      final ws={for(final w in await tx.query('wallets'))w['id'] as int:w['name'] as String};
+      final cs=await commitments(tx),ps=await payments(tx);
+      for(final c in cs){
+        final periods=ps.where((p)=>p.commitment==c.id&&!p.deleted).map((p)=>p.period).toSet();
+        for(final period in periods){
+          if(remaining(c,ps,period)<0)errors.add('دفعات زائدة: ${c.name}');
+        }
+      }
+      return [...errors,...ledgerWarnings(es,ws)];
+    });
   }
   static Future<void> createExtras(DatabaseExecutor db)async{
     await db.execute("ALTER TABLE entries ADD COLUMN category TEXT NOT NULL DEFAULT ''");
@@ -118,6 +204,7 @@ class Store {
   }
   Future<void> pay(int id,String expectedPeriod,int amount,int wallet,String day) async {
     await db.transaction((tx) async {
+      await requireActiveWallet(tx,wallet);
       final rows=await tx.query('commitments',where:'id=? AND archived=0',whereArgs:[id]);
       if(rows.length!=1) throw StateError('Unavailable commitment');
       final c=Commitment.fromMap(rows.single);
@@ -147,10 +234,16 @@ class Store {
     if (name.trim().isEmpty || name.trim().length > 60) throw ArgumentError('Invalid wallet');
     await db.insert('wallets', {'name': name.trim()});
   }
-  Future<void> save(Entry e) async {
+  Future<void> save(Entry e,{bool allowDuplicate=false}) async {
     await db.transaction((tx) async {
       if(e.id!=null && (await tx.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
         throw StateError('Linked payment must be reversed from commitments');
+      }
+      await requireActiveWallet(tx,e.wallet);
+      if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
+      if(!allowDuplicate && e.id==null){
+        final same=(await tx.query('entries',where:'deleted=0 AND day=? AND wallet=? AND amount=?',whereArgs:[e.day,e.wallet,e.amount])).map(Entry.fromMap);
+        if(same.any((x)=>similarEntry(e,x)))throw DuplicateEntry();
       }
       if(e.day.compareTo(baghdadToday())>0)throw StateError('Future transaction');
       if(e.kind==EntryKind.transfer){
@@ -167,20 +260,20 @@ class Store {
       }
     });
   }
-  static const backupTables=['wallets','entries','commitments','payments','settings'];
+  static const backupTables=['wallets','entries','commitments','payments','settings','audit'];
   Future<String> exportBackup() async => db.transaction((tx) async {
-    final data=<String,Object?>{'format':'masarefi-backup','version':3};
+    final data=<String,Object?>{'format':'masarefi-backup','version':4};
     for(final name in backupTables){data[name]=await tx.query(name);}
     return jsonEncode(data);
   });
   Future<void> restoreBackup(String raw,{bool requireEmpty=false}) async {
     final value=jsonDecode(raw);
-    if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || ![2,3].contains(value['version'])) {
+    if(value is! Map<String,dynamic> || value['format']!='masarefi-backup' || ![2,3,4].contains(value['version'])) {
       throw const FormatException('Unsupported backup');
     }
     final data=<String,List<Map<String,Object?>>>{};
     for(final name in backupTables){
-      final rows=value[name];
+      final rows=name=='audit'&&value['version']!=4?[]:value[name];
       if(rows is! List || rows.length>200000)throw const FormatException('Invalid rows');
       data[name]=rows.map((r)=>Map<String,Object?>.from(r as Map)).toList();
     }
@@ -191,6 +284,7 @@ class Store {
       if(requireEmpty){
         if((await tx.query('entries',limit:1)).isNotEmpty||(await tx.query('commitments',limit:1)).isNotEmpty||(await tx.query('settings',limit:1)).isNotEmpty)throw StateError('Import only into empty ledger');
       }
+      await auditTriggers(tx,false);
       for(final name in backupTables.reversed){await tx.delete(name);}
       for(final name in backupTables){
         for(final row in data[name]!){await tx.insert(name,row);}
@@ -227,6 +321,7 @@ class Store {
           if(v==null||v<0||v>1000000000000)throw const FormatException('Invalid reserve');
         }
       }
+      await auditTriggers(tx,true);
     });
   }
   Future<void> saveForeign(ForeignBook book,String? expected)async{
@@ -244,9 +339,16 @@ class Store {
     });
   }
   Future<void> setDeleted(int id, bool deleted) async {
-    if((await db.query('payments',where:'entry=?',whereArgs:[id])).isNotEmpty){
-      throw StateError('Linked payment must be reversed from commitments');
-    }
-    await db.update('entries', {'deleted': deleted ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+    await db.transaction((tx)async{
+      if((await tx.query('payments',where:'entry=?',whereArgs:[id])).isNotEmpty)throw StateError('Linked payment must be reversed from commitments');
+      final rows=await tx.query('entries',where:'id=?',whereArgs:[id]);
+      if(rows.length!=1)throw StateError('Missing entry');
+      final e=Entry.fromMap(rows.single);
+      if(!deleted){
+        await requireActiveWallet(tx,e.wallet);
+        if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
+      }
+      if(await tx.update('entries',{'deleted':deleted?1:0},where:'id=?',whereArgs:[id])!=1)throw StateError('Missing entry');
+    });
   }
 }
