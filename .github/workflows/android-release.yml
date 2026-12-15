@@ -18,6 +18,7 @@ jobs:
         working-directory: android-app
     steps:
       - name: Verify successful checks on exact revision
+        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}

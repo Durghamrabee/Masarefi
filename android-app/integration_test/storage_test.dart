@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
@@ -118,6 +119,34 @@ void main(){
       await reopened.restoreBackup(deletedSnapshot);
       expect(await reopened.exportBackup(),deletedSnapshot);
       expect(await reopened.checkLedger(),isEmpty);
+      // Synthetic version-3 import: old backups lack the audit table and wallet archive field.
+      final sample=<String,Object?>{
+        'format':'masarefi-backup','version':3,
+        'wallets':[{'id':1,'name':'محفظة تجريبية'}],
+        'entries':[
+          Entry(id:1,kind:EntryKind.income,amount:100000,wallet:1,description:'إيداع اختبار',day:baghdadToday()).toMap(),
+          Entry(id:2,kind:EntryKind.expense,amount:12000,wallet:1,description:'صرف اختبار',day:baghdadToday()).toMap(),
+          Entry(id:3,kind:EntryKind.income,amount:5000,wallet:1,description:'إيداع ملغى',day:baghdadToday(),deleted:true).toMap(),
+        ],
+        'commitments':[
+          {'id':1,...Commitment(kind:CommitmentKind.payable,name:'دين تجريبي',amount:20000).toMap()},
+          {'id':2,...Commitment(kind:CommitmentKind.subscription,name:'اشتراك ملغى',amount:4000,due:baghdadToday(),repeat:Repeat.monthly,archived:true).toMap()},
+        ],
+        'payments':[],
+        'settings':[{'key':'extras','value':ExtraState(goals:[SavingGoal('demo','هدف تجريبي',50000,null,[])]).encode()}],
+      };
+      await reopened.restoreBackup(jsonEncode(sample));
+      expect((await reopened.entries()).length,3);
+      expect(balances(await reopened.entries(),[1])[1],88000);
+      expect((await reopened.commitments()).where((c)=>c.archived).length,1);
+      expect(ExtraState.decode((await reopened.settings())['extras']).goals.length,1);
+      final imported=await reopened.exportBackup();
+      expect(jsonDecode(imported)['version'],4);
+      final corrupt={...sample,'entries':[Entry(id:1,kind:EntryKind.income,amount:1000,wallet:999,description:'مرجع غير صالح',day:baghdadToday()).toMap()]};
+      await expectLater(reopened.restoreBackup(jsonEncode(corrupt)),throwsA(anything));
+      expect(await reopened.exportBackup(),imported);
+      await reopened.restoreBackup(deletedSnapshot);
+      expect(await reopened.exportBackup(),deletedSnapshot);
     }finally{await reopened.db.close();}
   });
 }
