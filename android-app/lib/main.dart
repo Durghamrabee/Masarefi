@@ -241,7 +241,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final current=settings[key];
     if(current!=null){
       final action=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('المرفق'),
-        content:SingleChildScrollView(child:Image.memory(base64Decode(current),errorBuilder:(_,_,_)=>const Text('الصورة غير قابلة للعرض'))),
+        content:SingleChildScrollView(child:Image.memory(base64Decode(current),errorBuilder:(context,error,stackTrace)=>const Text('الصورة غير قابلة للعرض'))),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,'remove'),child:const Text('حذف المرفق')),
           TextButton(onPressed:()=>Navigator.pop(ctx,'replace'),child:const Text('استبدال')),
           TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));

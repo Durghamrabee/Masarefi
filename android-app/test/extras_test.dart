@@ -23,6 +23,26 @@ void main(){
     expect(ExtraState.decode(state.encode()).goals.single.saved,250);
     expect(()=>g.move(-251,'2026-12-15'),throwsArgumentError);
   });
+  test('recurring templates and assets round trip without dropping goals',(){
+    final g=SavingGoal('1','Trip',1000,null,[]);
+    final template=Recurring('r','Fuel',5000,1,EntryKind.expense,'Fuel');
+    final state=ExtraState(goals:[g]).withAsset('Car',50000).withTemplate(template).withBudget('Fuel',20000);
+    final copy=ExtraState.decode(state.encode());
+    expect(copy.assets,{'Car':50000});
+    expect(copy.templates.single.entry('2026-12-15').amount,5000);
+    expect(copy.goals.single.name,'Trip');
+    expect(copy.withoutTemplate('r').templates,isEmpty);
+  });
+  test('installment distribution conserves integer IQD',(){
+    expect(installmentSchedule(100,3,2),[34,34,34]);
+    expect(installmentSchedule(100,3,1),[34,34,33]);
+  });
+  test('detect recurring expenses across distinct days only',(){
+    final rows=[for(final day in ['2026-12-01','2026-12-02','2026-12-03'])
+      Entry(kind:EntryKind.expense,amount:1000,wallet:1,description:'Fuel',day:day)];
+    expect(repeatedExpenses(rows,'2026-12-01','2026-12-15').single.$2,3000);
+    expect(repeatedExpenses([rows.first,rows.first,rows.first],'2026-12-01','2026-12-15'),isEmpty);
+  });
   test('purchase simulation cannot make negative daily allowance',(){
     final s=PurchaseScenario(200,300);
     expect(s.remaining,-100);expect(s.daily,0);
