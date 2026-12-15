@@ -13,6 +13,9 @@ class NativeTools {
   static Future<String> decryptBackup(String data,String password)async=>
     (await channel.invokeMethod<String>('decryptBackup',{'data':data,'password':password}))!;
   static Future<void> updateWidget(String? balance)=>channel.invokeMethod<void>('widget',balance);
+  static Future<String> databaseKey({required bool create})async=>
+    (await channel.invokeMethod<String>('databaseKey',create))!;
+  static Future<String?> consumeQuickAction()=>channel.invokeMethod<String>('consumeQuickAction');
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
   static Future<bool> lockEnabled()=>_bool('lockEnabled');

@@ -1,5 +1,7 @@
 import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'dart:io';
+import 'platform.dart';
 import 'dart:convert';
 import 'finance.dart';
 import 'planning.dart';
@@ -9,7 +11,47 @@ class Store {
   final Database db;
   Store(this.db);
   static Future<Store> open() async {
-    final db = await openDatabase(p.join(await getDatabasesPath(), 'masarefi.db'),
+    final directory=await getDatabasesPath();
+    final legacy=p.join(directory,'masarefi.db');
+    final target=p.join(directory,'masarefi-encrypted.db');
+    final staging=p.join(directory,'masarefi-encrypted.migrating');
+    final exists=await File(target).exists();
+    final key=await NativeTools.databaseKey(create:!exists);
+    if(exists){
+      final secure=await openAt(target,key);
+      if(await File(legacy).exists()){
+        // A previous migration may have been interrupted after publishing the encrypted copy.
+        // Never silently discard an unmatched plaintext ledger.
+        final old=await openAt(legacy,null);
+        final same=await old.exportBackup()==await secure.exportBackup();
+        await old.db.close();
+        if(!same){await secure.db.close();throw StateError('Legacy ledger differs');}
+        await deleteDatabase(legacy);
+      }
+      return secure;
+    }
+    if(!await File(legacy).exists())return openAt(target,key);
+    final old=await openAt(legacy,null);
+    late String snapshot;
+    try{snapshot=await old.exportBackup();}finally{await old.db.close();}
+    await deleteDatabase(staging);
+    final converted=await openAt(staging,key);
+    try{
+      await converted.restoreBackup(snapshot);
+      if(await converted.exportBackup()!=snapshot)throw StateError('Migration verification failed');
+      final check=await converted.db.rawQuery('PRAGMA integrity_check');
+      if(check.length!=1 || check.first.values.first!='ok')throw StateError('Integrity check failed');
+    }finally{await converted.db.close();}
+    await File(staging).rename(target);
+    final verified=await openAt(target,key);
+    try{
+      if(await verified.exportBackup()!=snapshot)throw StateError('Migration verification failed');
+      await deleteDatabase(legacy);
+      return verified;
+    }catch(_){await verified.db.close();rethrow;}
+  }
+  static Future<Store> openAt(String path,String? password)async{
+    final db = await openDatabase(path,password:password,
       version: 3,
       onUpgrade: (db, old, _) async { if(old<2) await createPlanning(db); if(old<3)await createExtras(db); },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),

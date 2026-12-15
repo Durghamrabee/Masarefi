@@ -22,6 +22,12 @@ class FinanceWidget : AppWidgetProvider() {
                 val open = PendingIntent.getActivity(context, 301, Intent(context, MainActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 view.setOnClickPendingIntent(R.id.widget_open, open)
+                for ((button, action, code) in listOf(Triple(R.id.widget_income,"income",302),Triple(R.id.widget_expense,"expense",303))) {
+                    val quick=PendingIntent.getActivity(context,code,Intent(context,MainActivity::class.java)
+                        .putExtra("quick_action",action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    view.setOnClickPendingIntent(button,quick)
+                }
                 manager.updateAppWidget(id, view)
             }
         }

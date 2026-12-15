@@ -18,6 +18,12 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
+    private var quickAction: String? = null
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        quickAction = intent.getStringExtra("quick_action")
+    }
     private var pending: MethodChannel.Result? = null
     private var exportText: String? = null
     private var reportBytes: ByteArray? = null
@@ -26,6 +32,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        quickAction = intent?.getStringExtra("quick_action")
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.durghamrabee.masarefi/tools")
             .setMethodCallHandler { call, result ->
@@ -44,6 +51,15 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                     }
+                    "consumeQuickAction" -> {
+                        val value = quickAction
+                        quickAction = null
+                        intent?.removeExtra("quick_action")
+                        result.success(value)
+                    }
+                    "databaseKey" -> try {
+                        result.success(DeviceSecrets.databaseKey(this, call.arguments == true))
+                    } catch (e: Exception) { result.error("KEY", "Database key unavailable", null) }
                     "deviceSecure" -> result.success(keyguard.isDeviceSecure)
                     "lockEnabled" -> result.success(prefs.getBoolean("lock", false))
                     "setLock" -> {

@@ -53,6 +53,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   DateTime? backgroundAt;
   String? lockError;
   bool loading = true, busy = false;
+  bool handlingQuick=false;
   String? error;
   String month = baghdadToday().substring(0,7);
   @override
@@ -82,11 +83,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(!mounted)return;
       setState((){locked=!ok;lockError=ok?null:'لم يتم التحقق من قفل الهاتف';});
       if(ok && store==null)await start();
+      else if(ok)await quickAction();
     }catch(_){if(mounted)setState(()=>lockError='تعذر التحقق');}
     finally{if(mounted)setState(()=>authenticating=false);}
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.resumed){WidgetsBinding.instance.addPostFrameCallback((_)=>quickAction());}
     if(state==AppLifecycleState.paused)backgroundAt=DateTime.now();
     if(state==AppLifecycleState.resumed && lockEnabled && !authenticating &&
        backgroundAt!=null && DateTime.now().difference(backgroundAt!).inSeconds>=30 && mounted){
@@ -112,7 +115,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try{
       final ok=await NativeTools.setNotifications(enabled);
       if(ok){await store!.setSetting('notifications',enabled?'on':'off');await refresh();}
-      else if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اسمح بالإشعارات من إعدادات Android')));
+      else if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اسمح بالإشعارات من إعدادات الهاتف')));
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر ضبط التذكير')));}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -164,9 +167,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try {
       store ??= await Store.open();
       await refresh();
+      await quickAction();
     } catch (_) {
-      if (mounted) setState(() { loading = false; error = 'تعذر فتح السجل المحلي'; });
+      if (mounted) setState(() { loading = false; error = 'تعذر فتح السجل المحلي. لا تحذف التطبيق؛ احتفظ ببياناتك وراجع النسخة الاحتياطية.'; });
     }
+  }
+  Future<void> quickAction()async{
+    if(!mounted||locked||loading||busy||handlingQuick||wallets.isEmpty)return;
+    handlingQuick=true;
+    try{
+      final action=await NativeTools.consumeQuickAction();
+      if(!mounted||locked)return;
+      if(action=='income'||action=='expense'){
+        setState(()=>page=0);
+        await edit(null,action=='income'?EntryKind.income:EntryKind.expense);
+      }
+    }catch(_){}finally{handlingQuick=false;}
   }
   Future<void> refresh() async {
     final w = await store!.wallets();
@@ -252,7 +268,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try{
       final image=await NativeTools.pickReceipt();
       if(image!=null){await store!.setSetting(key,image);await refresh();}
-    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فتح الصورة؛ الحد 2 MB')));}
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فتح الصورة؛ الحد ٢ ميغابايت')));}
     finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> exportReport(String format)async{
@@ -260,12 +276,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     setState(()=>busy=true);
     try{
       final rows=<List<Object?>>[
-        ['Date','Description','Category','Wallet','Destination','Type','Amount IQD','Fee IQD'],
+        ['التاريخ','الوصف','التصنيف','المحفظة','إلى محفظة','نوع الحركة','المبلغ بالدينار','العمولة بالدينار'],
         for(final e in entries.where((e)=>!e.deleted&&e.day.startsWith(month)))
           [e.day,e.description,categoryOf(e),wallets[e.wallet]??'',wallets[e.destination]??'',
-            e.purpose=='normal'?e.kind.name:e.purpose,e.amount,e.fee],
-        ['Total income','','','','','',totalFor(entries,EntryKind.income,month),0],
-        ['Total expenses','','','','','',totalFor(entries,EntryKind.expense,month),0],
+            e.purpose=='normal'?kindLabel(e.kind):e.purpose=='opening'?'رصيد افتتاحي':'تسوية',e.amount,e.fee],
+        ['إجمالي الدخل','','','','','',totalFor(entries,EntryKind.income,month),0],
+        ['إجمالي الصرف','','','','','',totalFor(entries,EntryKind.expense,month),0],
       ];
       final ok=await NativeTools.exportReport(format,month,rows);
       if(ok&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم تصدير التقرير')));
@@ -429,11 +445,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if(page==5)...[
             Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
             SwitchListTile(title:const Text('قفل بالبصمة أو رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
-            SwitchListTile(title:const Text('تذكير يومي على Android'),subtitle:const Text('نحو التاسعة صباحاً بتوقيت بغداد؛ قد يؤخره النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
+            SwitchListTile(title:const Text('تذكير يومي على الهاتف'),subtitle:const Text('نحو التاسعة صباحاً بتوقيت بغداد؛ قد يؤخره النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
             ListTile(leading:const Icon(Icons.enhanced_encryption),title:const Text('تصدير نسخة مشفرة بكلمة مرور'),
               subtitle:const Text('يمكن اختيار Google Drive إذا كان مثبتاً. لا ترفع كلمة المرور مع الملف.'),
               onTap:busy?null:()=>backup(false,encrypted:true)),
-            ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة JSON غير مشفرة'),onTap:busy?null:()=>backup(false)),
+            ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة غير مشفرة'),onTap:busy?null:()=>backup(false)),
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
             const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),
             const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
@@ -445,8 +461,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             Wrap(spacing:8,children:[for(final c in [0xff08473b,0xff284c8e,0xff67438f,0xff8b4a25])
               ChoiceChip(label:CircleAvatar(radius:11,backgroundColor:Color(c)),selected:appearance.value.$2==Color(c),
                 onSelected:busy?null:(_)=>mutate(()=>store!.setSetting('seed',c.toString())))]),
-            SwitchListTile(title:const Text('عرض الرصيد في Widget الشاشة الرئيسية'),
-              subtitle:const Text('اختياري؛ قد يراه من ينظر إلى هاتفك. أضف Widget مصاريفي من شاشة Android الرئيسية.'),
+            SwitchListTile(title:const Text('عرض الرصيد في أداة الشاشة الرئيسية'),
+              subtitle:const Text('اختياري؛ قد يراه من ينظر إلى هاتفك. أضف أداة مصاريفي من شاشة Android الرئيسية.'),
               value:settings['widgetBalance']=='on',onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('widgetBalance',v?'on':'off'))),
           ],
           if (page == 0) ...[
@@ -512,8 +528,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
             Wrap(spacing:8,children:[
-              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('pdf'),icon:const Icon(Icons.picture_as_pdf),label:const Text('PDF')),
-              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('xlsx'),icon:const Icon(Icons.table_chart),label:const Text('Excel')),
+              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('pdf'),icon:const Icon(Icons.picture_as_pdf),label:const Text('تقرير PDF')),
+              OutlinedButton.icon(onPressed:busy?null:()=>exportReport('xlsx'),icon:const Icon(Icons.table_chart),label:const Text('جدول Excel')),
             ]),
             const Divider(),ListTile(title:const Text('ميزانيات التصنيفات الشهرية'),trailing:const Icon(Icons.add),onTap:busy?null:editBudget),
             for(final budget in extras.budgets.entries)ListTile(title:Text(budget.key),
