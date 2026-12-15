@@ -11,6 +11,7 @@ import 'extras_page.dart';
 import 'foreign.dart';
 import 'foreign_page.dart';
 import 'safety.dart';
+import 'review.dart';
 import 'dart:convert';
 
 final appearance=ValueNotifier<(ThemeMode,Color)>((ThemeMode.system,const Color(0xff08473b)));
@@ -280,7 +281,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أعد تفعيل المحفظة أولاً لتعديل الحركة')));return;
     }
     final e = await showDialog<Entry>(context: context,
-      builder: (_) => EntryDialog(wallets: activeWallets, old: old, initial: initial,purpose:purpose));
+      builder: (_) => EntryDialog(wallets: sortedActiveWallets, old: old, initial: initial,purpose:purpose));
     if (e != null && mounted) await saveChecked(e);
   }
   Future<void> saveChecked(Entry e)async{
@@ -330,6 +331,76 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         content:SingleChildScrollView(child:Text(issues.isEmpty?'لم تظهر مشاكل في الفحوص المنفذة.':issues.join('\n\n'))),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فحص قاعدة البيانات')));}
+  }
+  Set<int> favorites(String key)=>((settings[key]??'').split(',').map(int.tryParse).whereType<int>()).toSet();
+  Future<void> toggleFavorite(String key,int id)async{
+    final values=favorites(key);
+    if(!values.add(id))values.remove(id);
+    await mutate(()=>store!.setSetting(key,values.join(',')));
+  }
+  Map<int,String> get sortedActiveWallets=>Map.fromEntries(activeWallets.entries.toList()..sort((a,b){
+    final pins=favorites('favoriteWallets');
+    final rank=(pins.contains(b.key)?1:0)-(pins.contains(a.key)?1:0);
+    return rank==0?a.key.compareTo(b.key):rank;
+  }));
+  Future<void> dashboardSettings()async{
+    final order=homeOrder(settings['homeOrder']);
+    final result=await showDialog<List<String>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update)=>AlertDialog(
+      title:const Text('ترتيب الصفحة الرئيسية'),content:SizedBox(width:380,height:420,child:ListView(children:[
+        for(var i=0;i<order.length;i++)ListTile(title:Text(sectionNames[order[i]]!),trailing:Wrap(children:[
+          IconButton(tooltip:'للأعلى',onPressed:i==0?null:()=>update((){final k=order.removeAt(i);order.insert(i-1,k);}),icon:const Icon(Icons.arrow_upward)),
+          IconButton(tooltip:'للأسفل',onPressed:i==order.length-1?null:()=>update((){final k=order.removeAt(i);order.insert(i+1,k);}),icon:const Icon(Icons.arrow_downward)),
+        ])),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,order),child:const Text('حفظ'))])));
+    if(result!=null&&mounted)await mutate(()=>store!.setSetting('homeOrder',result.join(',')));
+  }
+  Future<void> searchAll()async{
+    var q='';
+    await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update){
+      final results=<Widget>[];
+      void item(String title,String detail,int target){
+        if(!matchesSearch('$title $detail',q))return;
+        results.add(ListTile(title:Text(title),subtitle:Text(detail),onTap:(){Navigator.pop(ctx);setState(()=>page=target);}));
+      }
+      if(q.trim().isNotEmpty){
+        for(final e in entries.where((e)=>!e.deleted)){
+          if(matchesSearch('${e.description} ${e.category} ${e.day} ${e.amount} ${wallets[e.wallet]}',q)){
+            results.add(ListTile(title:Text(e.description),subtitle:Text('${e.day} · ${money(e.amount)} · ${wallets[e.wallet]??"—"}'),
+              onTap:(){Navigator.pop(ctx);setState((){query=e.description;filterWallet=null;page=1;});}));
+          }
+          if(results.length>=80)break;
+        }
+        for(final w in wallets.entries)item(w.value,'محفظة',2);
+        for(final c in commitments)item(c.name,'${commitmentLabel(c.kind)} · ${money(c.amount)}',4);
+        for(final g in extras.goals)item(g.name,'هدف ادخار · ${money(g.target)}',4);
+        for(final t in extras.templates)item(t.name,'عملية متكررة · ${money(t.amount)}',1);
+        for(final b in extras.budgets.entries)item(b.key,'ميزانية · ${money(b.value)}',3);
+        for(final w in foreign.wallets)item(currencyNames[w.code]!,'عملة أجنبية · ${minorText(w.balance)}',2);
+      }
+      return AlertDialog(title:const Text('البحث الشامل'),content:SizedBox(width:420,height:460,child:Column(children:[
+        TextField(autofocus:true,decoration:const InputDecoration(labelText:'ابحث في السجل والمحافظ والالتزامات'),onChanged:(v)=>update(()=>q=v)),
+        Expanded(child:ListView(children:q.trim().isEmpty?[const Text('اكتب كلمة أو مبلغاً للبحث')]:results.isEmpty?[const Text('لا توجد نتائج')]:results.take(100).toList())),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]);
+    }));
+  }
+  Future<void> reviewSelectedMonth()async{
+    if(!await confirm('اعتماد مراجعة الشهر','يُحفظ ملخص الشهر والحركات الحالية للمقارنة. لا يمنع تعديل الأخطاء؛ سيظهر تنبيه عند أي تغيير لاحق.'))return;
+    if(mounted)await mutate(()=>store!.reviewMonth(month));
+  }
+  Widget monthReviewCard(){
+    final raw=settings['monthReview:$month'];
+    final current=MonthReview.capture(entries,month);
+    final saved=raw==null?null:MonthReview.decode(raw);
+    final changed=saved!=null&&!saved.same(current);
+    return Card(child:ListTile(title:const Text('مراجعة الشهر المالي'),
+      subtitle:Text(saved==null?'لم تعتمد المراجعة بعد · ${current.count} حركة':changed?'تغير السجل منذ المراجعة؛ أعد مطابقته':'مطابق لآخر مراجعة معتمدة'),
+      trailing:TextButton(onPressed:busy||month.compareTo(baghdadToday().substring(0,7))>=0?null:reviewSelectedMonth,child:Text(saved==null?'اعتماد':'إعادة مراجعة'))));
+  }
+  void guide() {
+    showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('دليل مصاريفي'),content:const SingleChildScrollView(child:Text(
+      '١. أضف محافظك وأرصدتها الافتتاحية مرة واحدة.\n\n٢. سجّل الإيداع والصرف؛ التحويل الداخلي لا يعد دخلاً أو صرفاً باستثناء العمولة.\n\n٣. سجّل الديون والاشتراكات ثم الدفعات من شاشة التخطيط لتجنب التكرار.\n\n٤. الادخار حجز محاسبي من الرصيد وليس تحويلاً بنكياً.\n\n٥. طابق الأرصدة شهرياً واعتمد المراجعة.\n\n٦. احتفظ بنسخة احتياطية مشفرة خارج الهاتف ولا تفقد كلمة مرورها.\n\n٧. إيقاف الاشتراك هنا لا يلغيه لدى مزود الخدمة.')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
   }
   ExtraState get extras=>ExtraState.decode(settings['extras']);
   String query='';
@@ -460,8 +531,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       else if(historicPayment(e.id)!=null) const Tooltip(message:'دفعة سابقة محفوظة بعد حذف الالتزام',child:Icon(Icons.history))
       else if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
       else PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
-        if (v == 'edit') { edit(e); } else if(v=='template'){templateFrom(e);} else if(v=='receipt'){receipt(e);} else { toggle(e); }
+        if(v=='favorite'){toggleFavorite('favoriteEntries',e.id!);} else if (v == 'edit') { edit(e); } else if(v=='template'){templateFrom(e);} else if(v=='receipt'){receipt(e);} else { toggle(e); }
       }, itemBuilder: (_) => [
+        if (!e.deleted) PopupMenuItem(value:'favorite', child: Text(favorites('favoriteEntries').contains(e.id)?'إزالة من المفضلة':'تثبيت في المفضلة')),
         if (!e.deleted) const PopupMenuItem(value:'edit', child: Text('تعديل')),
         if(!e.deleted&&e.purpose=='normal'&&e.kind!=EntryKind.transfer)const PopupMenuItem(value:'template',child:Text('حفظ كعملية متكررة')),
         if(!e.deleted)const PopupMenuItem(value:'receipt',child:Text('صورة الوصل')),
@@ -593,6 +665,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(title: const Text('مصاريفي'), actions: [
         if(lockEnabled)IconButton(onPressed:()=>setState(()=>locked=true),icon:const Icon(Icons.lock_outline),tooltip:'قفل'),
+        IconButton(onPressed:busy?null:searchAll,icon:const Icon(Icons.search),tooltip:'بحث شامل'),
         IconButton(onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings),tooltip:'الإعدادات'),
         if (busy) const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 20,height:20,child:CircularProgressIndicator(strokeWidth:2))),
       ]),
@@ -617,6 +690,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ListTile(leading:const Icon(Icons.move_to_inbox),title:const Text('ترحيل الأرصدة من البوت V5'),onTap:busy?null:importV5),
             ListTile(leading:const Icon(Icons.fact_check_outlined),title:const Text('فحص سلامة السجل'),onTap:busy?null:checkLedger),
             ListTile(leading:const Icon(Icons.history),title:const Text('سجل التدقيق'),onTap:busy?null:showAudit),
+            ListTile(leading:const Icon(Icons.help_outline),title:const Text('دليل الاستخدام'),onTap:guide),
+            ListTile(leading:const Icon(Icons.dashboard_customize),title:const Text('ترتيب الصفحة الرئيسية'),onTap:busy?null:dashboardSettings),
             const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
             ListTile(title:const Text('المظهر'),trailing:DropdownButton<ThemeMode>(value:appearance.value.$1,items:const [
               DropdownMenuItem(value:ThemeMode.system,child:Text('النظام')),
@@ -630,30 +705,38 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               subtitle:const Text('اختياري؛ قد يراه من ينظر إلى هاتفك. أضف أداة مصاريفي من شاشة Android الرئيسية.'),
               value:settings['widgetBalance']=='on',onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('widgetBalance',v?'on':'off'))),
           ],
-          if (page == 0) ...[
-            summary('رصيدي بالدينار العراقي', balance, Icons.account_balance_wallet),
-            if(foreign.wallets.isNotEmpty)summary('إجمالي الأرصدة مع تقييم العملات',balance+foreign.value,Icons.currency_exchange),
-            summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
-            summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
-            if(alerts.isNotEmpty || plan.available<0 || spendingAlert) Card(child:ListTile(
-              leading:const Icon(Icons.notifications_active),title:Text('${alerts.length} استحقاق قريب أو متأخر'),
-              subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),
-              onTap:()=>setState(()=>page=4))),
-
-            Row(children: [
-              Expanded(child: FilledButton.icon(onPressed: busy ? null : () => edit(),
-                icon:const Icon(Icons.remove), label:const Text('صرف'))),
-              const SizedBox(width:8),
-              Expanded(child: FilledButton.tonalIcon(onPressed: busy ? null : () => edit(null,EntryKind.income),
-                icon:const Icon(Icons.add), label:const Text('إيداع'))),
-            ]),
-            OutlinedButton.icon(onPressed:busy || activeWallets.length<2?null:()=>edit(null,EntryKind.transfer),
-              icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين الكاش والمحافظ')),
-            if(activeWallets.length<2)TextButton(onPressed:()=>setState(()=>page=2),child:const Text('أضف محفظة إلكترونية للبدء')),
-            const SizedBox(height:12),
-            Text('آخر الحركات', style:Theme.of(context).textTheme.titleLarge),
-            if (active.isEmpty) const Padding(padding:EdgeInsets.all(24), child:Text('ماكو حركات مسجلة بعد.')),
-            ...active.take(8).map(entryTile),
+          if(page==0)...[
+            for(final section in homeOrder(settings['homeOrder']))...[
+              if(section=='balance')...[
+                summary('رصيدي بالدينار العراقي',balance,Icons.account_balance_wallet),
+                if(foreign.wallets.isNotEmpty)summary('إجمالي الأرصدة مع تقييم العملات',balance+foreign.value,Icons.currency_exchange),
+              ],
+              if(section=='available')summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
+              if(section=='daily')summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
+              if(section=='alerts'&&(alerts.isNotEmpty||plan.available<0||spendingAlert))
+                Card(child:ListTile(leading:const Icon(Icons.notifications_active),title:Text('${alerts.length} استحقاق قريب أو متأخر'),
+                  subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),onTap:()=>setState(()=>page=4))),
+              if(section=='actions')...[
+                Row(children:[
+                  Expanded(child:FilledButton.icon(onPressed:busy?null:()=>edit(),icon:const Icon(Icons.remove),label:const Text('صرف'))),
+                  const SizedBox(width:8),
+                  Expanded(child:FilledButton.tonalIcon(onPressed:busy?null:()=>edit(null,EntryKind.income),icon:const Icon(Icons.add),label:const Text('إيداع'))),
+                ]),
+                OutlinedButton.icon(onPressed:busy||activeWallets.length<2?null:()=>edit(null,EntryKind.transfer),icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين المحافظ')),
+              ],
+              if(section=='recent')...[
+                const SizedBox(height:12),
+                Text('آخر الحركات',style:Theme.of(context).textTheme.titleLarge),
+                if(active.isEmpty)const Text('لا توجد حركات مسجلة بعد.'),
+                ...active.take(8).map(entryTile),
+              ],
+              if(section=='favorites')...[
+                Text('المفضلة',style:Theme.of(context).textTheme.titleLarge),
+                for(final w in sortedActiveWallets.entries.where((w)=>favorites('favoriteWallets').contains(w.key)))
+                  ListTile(leading:const Icon(Icons.star),title:Text(w.value),trailing:Text(money(bal[w.key]??0)),onTap:()=>setState(()=>page=2)),
+                ...active.where((e)=>favorites('favoriteEntries').contains(e.id)).map(entryTile),
+              ],
+            ],
           ],
           if (page == 1) ...[
             Text('العمليات المتكررة (تسجيل بتأكيدك)',style:Theme.of(context).textTheme.titleMedium),
@@ -663,6 +746,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withoutTemplate(t.id),settings['extras'])))),
             Text('العمليات', style:Theme.of(context).textTheme.titleLarge),
             if (active.isEmpty) const Text('ماكو عمليات.'),
+            if(query.isNotEmpty)TextButton(onPressed:()=>setState(()=>query=''),child:Text('إلغاء التصفية: $query')),
             TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث بالوصف أو المبلغ أو التاريخ أو التصنيف'),
               onChanged:(v)=>setState(()=>query=v.trim())),
             DropdownButton<int?>(value:filterWallet, isExpanded:true,items:[
@@ -670,16 +754,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ...wallets.entries.map((w)=>DropdownMenuItem<int?>(value:w.key,child:Text(w.value)))],
               onChanged:(v)=>setState(()=>filterWallet=v)),
             ...active.where((e)=>(filterWallet==null||e.wallet==filterWallet||e.destination==filterWallet)&&
-              '${e.description} ${e.amount} ${e.day} ${e.category}'.contains(query)).map(entryTile),
+              matchesSearch('${e.description} ${e.amount} ${e.day} ${e.category}',query)).map(entryTile),
             const Divider(), Text('المحذوفات', style:Theme.of(context).textTheme.titleLarge),
             if (trash.isEmpty) const Text('فارغة'),
             ...trash.map(entryTile),
           ],
           if (page == 2) ...[
-            for(final w in activeWallets.entries)Card(child:ListTile(
+            for(final w in sortedActiveWallets.entries)Card(child:ListTile(
               leading:const Icon(Icons.wallet),title:Text(w.value),subtitle:Text(money(bal[w.key]??0)),
-              trailing:PopupMenuButton<String>(onSelected:(v)=>v=='rename'?renameWallet(w.key,w.value):toggleWallet(w.key),
-                itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('تعديل الاسم')),PopupMenuItem(value:'archive',child:Text('أرشفة'))]))),
+              trailing:PopupMenuButton<String>(onSelected:(v){if(v=='favorite'){toggleFavorite('favoriteWallets',w.key);}else if(v=='rename'){renameWallet(w.key,w.value);}else{toggleWallet(w.key);}},
+                itemBuilder:(_)=>[PopupMenuItem(value:'favorite',child:Text(favorites('favoriteWallets').contains(w.key)?'إزالة من المفضلة':'تثبيت في المفضلة')),const PopupMenuItem(value:'rename',child:Text('تعديل الاسم')),const PopupMenuItem(value:'archive',child:Text('أرشفة'))]))),
             if(archivedWallets.isNotEmpty)ExpansionTile(title:const Text('المحافظ المؤرشفة'),children:[
               for(final w in wallets.entries.where((w)=>archivedWallets.contains(w.key)))ListTile(title:Text(w.value),
                 subtitle:Text(money(bal[w.key]??0)),trailing:TextButton(onPressed:busy?null:()=>toggleWallet(w.key),child:const Text('استعادة'))),
@@ -716,7 +800,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             summary('الدخل الشهري',totalFor(entries,EntryKind.income,month),Icons.trending_up),
             summary('الصرف الشهري',totalFor(entries,EntryKind.expense,month),Icons.trending_down),
             summary('صافي الشهر',totalFor(entries,EntryKind.income,month)-totalFor(entries,EntryKind.expense,month),Icons.insights),
-            Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
+            monthReviewCard(),
+            ExpansionTile(title:const Text('مقارنة السنوات المسجلة'),children:[
+              for(final year in ({...active.map((e)=>e.day.substring(0,4))}.toList()..sort((a,b)=>b.compareTo(a))))
+                ListTile(title:Text(year),subtitle:Text('دخل ${money(totalFor(entries,EntryKind.income,year))} · صرف ${money(totalFor(entries,EntryKind.expense,year))}'),
+                  trailing:Text(money(totalFor(entries,EntryKind.income,year)-totalFor(entries,EntryKind.expense,year)))),
+              const Text('الإجماليات حسب الحركات المسجلة فقط؛ السنة الجارية قد تكون جزئية.'),
+            ]),
+            Text('الصرف حسب التصنيف',style:Theme.of(context).textTheme.titleLarge),
             ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
             Wrap(spacing:8,children:[

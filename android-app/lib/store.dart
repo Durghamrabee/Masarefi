@@ -8,6 +8,7 @@ import 'planning.dart';
 import 'extras.dart';
 import 'foreign.dart';
 import 'safety.dart';
+import 'review.dart';
 
 class Store {
   final Database db;
@@ -198,6 +199,14 @@ class Store {
   Future<void> setSetting(String key,String value) async {
     await db.insert('settings',{'key':key,'value':value},conflictAlgorithm:ConflictAlgorithm.replace);
   }
+  Future<void> reviewMonth(String month)async{
+    if(month.compareTo(baghdadToday().substring(0,7))>=0)throw StateError('Only past months');
+    await db.transaction((tx)async{
+      final rows=(await tx.query('entries',where:'day LIKE ?',whereArgs:['$month-%'])).map(Entry.fromMap);
+      final review=MonthReview.capture(rows,month);
+      await tx.insert('settings',{'key':'monthReview:$month','value':review.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
   Future<void> addCommitment(Commitment c) async {await db.insert('commitments',c.toMap());}
   Future<void> setCommitmentState(int id,String state) async {
     if(!['active','stopped','archived'].contains(state))throw ArgumentError('Invalid state');
@@ -376,6 +385,10 @@ class Store {
            entry.amount!=h['amount']||entry.deleted!=h['deleted']||h['name'] is! String||
            (h['name'] as String).trim().isEmpty||h['period'] is! String||
            ((h['period'] as String).isNotEmpty&&!validDay(h['period'] as String)))throw const FormatException('Invalid historical payment');
+      }
+      for(final item in settingsMap.entries.where((x)=>x.key.startsWith('monthReview:'))){
+        final review=MonthReview.decode(item.value);
+        if(item.key!='monthReview:${review.month}')throw const FormatException('Invalid review month');
       }
       final foreign=ForeignBook.decode(settingsMap['fxBook']);
       for(final item in settingsMap.entries.where((x)=>x.key.startsWith('fxLink:'))){
