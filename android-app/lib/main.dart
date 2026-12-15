@@ -315,8 +315,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
       FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))]))??false;
   Future<void> renameWallet(int id,String name)async{
-    final v=await showDialog<String>(context:context,builder:(_)=>WalletNameDialog(name:name));
-    if(v!=null&&mounted)await mutate(()=>store!.renameWallet(id,v));
+    if(busy||locked)return;
+    final v=await showDialog<String>(context:context,builder:(_)=>WalletNameDialog(
+      name:name,existingNames:wallets.entries.where((w)=>w.key!=id).map((w)=>w.value).toSet()));
+    if(v!=null&&v!=name&&mounted&&!locked)await mutate(()=>store!.renameWallet(id,v));
   }
   Future<void> toggleWallet(int id)async{
     final archive=!archivedWallets.contains(id);
@@ -524,17 +526,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       for(final mv in g.moves.reversed)ListTile(title:Text('${mv.amount>0?'حجز':'سحب'} ${money(mv.amount.abs())}'),subtitle:Text(mv.day)),
     ]));
   Future<void> addWallet() async {
-    if (busy) return;
-    final controller = TextEditingController();
-    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('محفظة جديدة'),
-      content: TextField(controller: controller, autofocus: true, maxLength: 60,
-        decoration: const InputDecoration(labelText: 'اسم المحفظة')),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('حفظ'))],
-    ));
-    controller.dispose();
-    if (name != null && name.isNotEmpty && mounted) await mutate(() => store!.addWallet(name));
+    if(busy||locked)return;
+    final name=await showDialog<String>(context:context,builder:(_)=>WalletNameDialog(existingNames:wallets.values.toSet()));
+    if(name!=null&&mounted&&!locked)await mutate(()=>store!.addWallet(name));
   }
   Future<void> toggle(Entry e) async {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -1082,17 +1076,52 @@ String auditDetails(String raw){
   return map.entries.map((e)=>'${labels[e.key]??e.key}: ${values[e.value]??e.value??"—"}').join('\n');
 }
 class WalletNameDialog extends StatefulWidget{
-  final String name;
-  const WalletNameDialog({super.key,required this.name});
+  final String? name;
+  final Set<String> existingNames;
+  const WalletNameDialog({super.key,this.name,this.existingNames=const {}});
   @override
   State<WalletNameDialog> createState()=>_WalletNameDialogState();
 }
 class _WalletNameDialogState extends State<WalletNameDialog>{
-  late final controller=TextEditingController(text:widget.name);
+  final formKey=GlobalKey<FormState>();
+  late final controller=TextEditingController(text:widget.name??'');
+  bool closing=false;
   @override
-  void dispose(){controller.dispose();super.dispose();}
+  void dispose(){
+    // The route retains the field throughout its reverse animation.
+    // Dispose the controller only when this State is actually unmounted.
+    controller.dispose();
+    super.dispose();
+  }
+  String? validate(String? raw){
+    final name=(raw??'').trim();
+    if(name.isEmpty)return 'اكتب اسم المحفظة';
+    if(name.length>60)return 'الاسم طويل جداً';
+    if(widget.existingNames.contains(name))return 'توجد محفظة بهذا الاسم';
+    return null;
+  }
+  void finish([String? value]){
+    if(closing||!mounted)return;
+    closing=true;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(value);
+  }
+  void submit(){
+    if(closing||!(formKey.currentState?.validate()??false))return;
+    finish(controller.text.trim());
+  }
   @override
-  Widget build(BuildContext context)=>AlertDialog(title:const Text('تعديل اسم المحفظة'),content:TextField(controller:controller,maxLength:60),
-    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
-      FilledButton(onPressed:(){if(controller.text.trim().isNotEmpty)Navigator.pop(context,controller.text.trim());},child:const Text('حفظ'))]);
+  Widget build(BuildContext context)=>AlertDialog(
+    title:Text(widget.name==null?'محفظة جديدة':'تعديل اسم المحفظة'),
+    content:SingleChildScrollView(child:Form(key:formKey,child:TextFormField(
+      key:const ValueKey('wallet-name-field'),controller:controller,
+      autofocus:true,maxLength:60,textInputAction:TextInputAction.done,
+      decoration:const InputDecoration(labelText:'اسم المحفظة'),
+      validator:validate,onFieldSubmitted:(_)=>submit(),
+    ))),
+    actions:[
+      TextButton(onPressed:()=>finish(),child:const Text('إلغاء')),
+      FilledButton(onPressed:submit,child:const Text('حفظ')),
+    ],
+  );
 }
