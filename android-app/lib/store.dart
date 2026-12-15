@@ -162,6 +162,12 @@ class Store {
           if(remaining(c,ps,period)<0)errors.add('دفعات زائدة: ${c.name}');
         }
       }
+      final walletRows=await tx.query('wallets');
+      final cash=balances(es,ws.keys);
+      if(!walletRows.any((w)=>w['archived']==0))errors.add('لا توجد محفظة نشطة');
+      for(final w in walletRows.where((w)=>w['archived']==1&&cash[w['id']]!=0)){
+        errors.add('محفظة مؤرشفة برصيد غير صفري: ${w["name"]}');
+      }
       return [...errors,...ledgerWarnings(es,ws)];
     });
   }
@@ -311,7 +317,9 @@ class Store {
       if(e.kind==EntryKind.transfer){
         final rows=(await tx.query('entries',where:'deleted=0')).map(Entry.fromMap).where((x)=>x.id!=e.id && x.day.compareTo(e.day)<=0);
         final balance=balances(rows,[e.wallet])[e.wallet]??0;
-        if(balance<e.amount+e.fee)throw StateError('Insufficient source balance');
+        final current=(await tx.query('entries',where:'deleted=0')).map(Entry.fromMap).where((x)=>x.id!=e.id);
+        final now=balances(current,[e.wallet])[e.wallet]??0;
+        if(balance<e.amount+e.fee||now<e.amount+e.fee)throw StateError('Insufficient source balance');
       }
       if(e.id==null){
         await tx.insert('entries',e.toMap());
@@ -340,8 +348,19 @@ class Store {
       data[name]=rows.map((r)=>Map<String,Object?>.from(r as Map)).toList();
     }
     if(data['wallets']!.isEmpty)throw const FormatException('Missing wallets');
-    for(final e in data['entries']!){Entry.fromMap(e);}
-    for(final c in data['commitments']!){Commitment.fromMap(c);}
+    for(final w in data['wallets']!){
+      final id=w['id'],name=w['name'],archived=w['archived']??0;
+      if(id is! int||id<=0||name is! String||name.trim().isEmpty||name.trim().length>60||![0,1].contains(archived))throw const FormatException('Invalid wallet');
+    }
+    if(!data['wallets']!.any((w)=>(w['archived']??0)==0))throw const FormatException('No active wallet');
+    for(final e in data['entries']!){
+      final entry=Entry.fromMap(e);
+      if(entry.id!<=0||![0,1].contains(e['deleted']??0)||entry.day.compareTo(baghdadToday())>0)throw const FormatException('Invalid entry');
+    }
+    for(final row in data['commitments']!){
+      final c=Commitment.fromMap(row);
+      if(c.id!<=0||![0,1].contains(row['archived']??0))throw const FormatException('Invalid commitment');
+    }
     await db.transaction((tx) async {
       if(requireEmpty){
         if((await tx.query('entries',limit:1)).isNotEmpty||(await tx.query('commitments',limit:1)).isNotEmpty||(await tx.query('settings',limit:1)).isNotEmpty)throw StateError('Import only into empty ledger');
@@ -354,9 +373,12 @@ class Store {
       final cs=await commitments(tx),ps=await payments(tx);
       final es={for(final row in await tx.query('entries'))row['id'] as int:Entry.fromMap(row)};
       final byId={for(final c in cs)c.id:c};
+      final allWallets=await tx.query('wallets');
+      final cash=balances(es.values,allWallets.map((w)=>w['id'] as int));
+      if(allWallets.any((w)=>w['archived']==1&&cash[w['id']]!=0))throw const FormatException('Archived wallet has balance');
       for(final p in ps){
         final c=byId[p.commitment]!,e=es[p.entry]!;
-        if(e.kind!=(c.outgoing?EntryKind.expense:EntryKind.income))throw const FormatException('Invalid payment direction');
+        if(e.kind!=(c.outgoing?EntryKind.expense:EntryKind.income)||e.purpose!='normal'||e.fee!=0)throw const FormatException('Invalid payment entry');
         if(c.repeat==Repeat.none && p.period!=periodAt(c,0))throw const FormatException('Invalid payment period');
         if(c.repeat!=Repeat.none){
           if(!validDay(p.period))throw const FormatException('Invalid payment date');
@@ -391,12 +413,16 @@ class Store {
         if(item.key!='monthReview:${review.month}')throw const FormatException('Invalid review month');
       }
       final foreign=ForeignBook.decode(settingsMap['fxBook']);
+      final fxEntries=<int>{};
+      final protectedPayments={...ps.map((p)=>p.entry),...settingsMap.keys.where((k)=>k.startsWith('historicPayment:')).map((k)=>int.parse(k.substring('historicPayment:'.length)))};
       for(final item in settingsMap.entries.where((x)=>x.key.startsWith('fxLink:'))){
         final link=jsonDecode(item.value) as Map;
         final id=link['entry'] as int,delta=link['minor'] as int,rate=link['rate'] as int,fee=link['fee'] as int;
         final principal=es[id];
         final feeRow=es[link['feeEntry']];
         final reversed=link['reversed']==true;
+        if(link['reversed'] is! bool||!fxEntries.add(id)||protectedPayments.contains(id))throw const FormatException('Invalid exchange ownership');
+        if(feeRow!=null&&(!fxEntries.add(feeRow.id!)||protectedPayments.contains(feeRow.id)||feeRow.day!=principal?.day))throw const FormatException('Invalid exchange fee ownership');
         if(item.key!='fxLink:$id'||principal==null||principal.purpose!='adjustment'||principal.wallet!=link['wallet']||
           principal.kind!=(delta>0?EntryKind.expense:EntryKind.income)||principal.amount!=exchangeValue(delta.abs(),rate)||
           principal.amount!=link['dinars']||principal.deleted!=reversed||principal.day!=link['day']||fee<0||
@@ -495,9 +521,12 @@ class Store {
       if(await exchangeLinked(tx,id))throw StateError('Exchange must be reversed together');
       await requireActiveWallet(tx,e.wallet);
       if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
-      if(!deleted){
-        await requireActiveWallet(tx,e.wallet);
-        if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
+      if(e.deleted==deleted)return;
+      if(!deleted&&e.kind==EntryKind.transfer){
+        final rows=(await tx.query('entries',where:'deleted=0')).map(Entry.fromMap);
+        final atDay=balances(rows.where((x)=>x.day.compareTo(e.day)<=0),[e.wallet])[e.wallet]??0;
+        final now=balances(rows,[e.wallet])[e.wallet]??0;
+        if(atDay<e.amount+e.fee||now<e.amount+e.fee)throw StateError('Insufficient source balance');
       }
       if(await tx.update('entries',{'deleted':deleted?1:0},where:'id=?',whereArgs:[id])!=1)throw StateError('Missing entry');
     });

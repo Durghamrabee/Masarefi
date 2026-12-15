@@ -45,8 +45,8 @@ class _FinanceCalendarState extends State<FinanceCalendar>{
                 child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
                   Text('$i'),
                   Wrap(spacing:3,children:[
-                    if(es.any((e)=>e.kind==EntryKind.income))const Icon(Icons.circle,size:7,color:Colors.green),
-                    if(es.any((e)=>e.kind==EntryKind.expense))const Icon(Icons.circle,size:7,color:Colors.red),
+                    if(es.any((e)=>e.kind==EntryKind.income&&e.purpose=='normal'))const Icon(Icons.circle,size:7,color:Colors.green),
+                    if(es.any((e)=>spending(e)>0))const Icon(Icons.circle,size:7,color:Colors.red),
                     if(ds.any((d)=>d.commitment.outgoing))const Icon(Icons.circle,size:7,color:Colors.orange),
                     if(ds.any((d)=>!d.commitment.outgoing))const Icon(Icons.circle,size:7,color:Colors.blue),
                   ])
@@ -56,7 +56,7 @@ class _FinanceCalendarState extends State<FinanceCalendar>{
       const Text('أخضر: دخل · أحمر: صرف · برتقالي: التزام · أزرق: مستحق'),
       Text(day,style:Theme.of(context).textTheme.titleMedium),
       for(final e in entries.where((e)=>e.day==day))ListTile(title:Text(e.description),trailing:Text(money(e.amount)),
-        subtitle:Text(e.kind==EntryKind.income?'إيداع':e.kind==EntryKind.expense?'صرف':'تحويل')),
+        subtitle:Text(e.purpose=='opening'?'رصيد افتتاحي':e.purpose=='adjustment'?'تسوية':e.kind==EntryKind.income?'إيداع':e.kind==EntryKind.expense?'صرف':e.fee>0?'تحويل · عمولة ${money(e.fee)}':'تحويل')),
       for(final d in items.where((d)=>d.period==day))ListTile(title:Text(d.commitment.name),subtitle:Text(commitmentLabel(d.commitment.kind)),trailing:Text(money(d.amount))),
       if(!entries.any((e)=>e.day==day)&&!items.any((d)=>d.period==day))const Text('لا توجد حركات أو استحقاقات بهذا اليوم.'),
     ]);

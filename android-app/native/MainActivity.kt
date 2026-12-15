@@ -194,20 +194,36 @@ class MainActivity : FlutterActivity() {
                         try {
                             val format = call.argument<String>("format") ?: error("Format")
                             val month = call.argument<String>("month") ?: error("Month")
-                            require(month.matches(Regex("\\d{4}-\\d{2}")))
+                            require(month.matches(Regex("[0-9]{4}-(0[1-9]|1[0-2])")))
                             val rows = call.argument<List<List<Any?>>>("rows") ?: error("Rows")
-                            require(rows.size <= 20000 && rows.all { it.size <= 8 })
-                            reportBytes = when (format) {
-                                "pdf" -> ReportWriter.pdf(month, rows)
-                                "xlsx" -> ReportWriter.xlsx(rows)
-                                else -> error("Format")
-                            }
-                            launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = if (format == "pdf") "application/pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                                putExtra(Intent.EXTRA_TITLE, "Masarefi-$month.$format")
-                            }, 106, result)
+                            require(format in listOf("pdf", "xlsx") && rows.size <= 20000 && rows.all { it.size == 8 })
+                            pending = result
+                            Thread {
+                                try {
+                                    val bytes = if (format == "pdf") ReportWriter.pdf(month, rows) else ReportWriter.xlsx(rows)
+                                    runOnUiThread {
+                                        if (isFinishing || isDestroyed) {
+                                            pending = null
+                                            result.error("REPORT", "Activity closed", null)
+                                        } else {
+                                            reportBytes = bytes
+                                            launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                                addCategory(Intent.CATEGORY_OPENABLE)
+                                                type = if (format == "pdf") "application/pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                                putExtra(Intent.EXTRA_TITLE, "Masarefi-$month.$format")
+                                            }, 106, result)
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    runOnUiThread {
+                                        pending = null
+                                        reportBytes = null
+                                        result.error("REPORT", "Could not create report", null)
+                                    }
+                                }
+                            }.start()
                         } catch (e: Exception) {
+                            pending = null
                             reportBytes = null
                             result.error("REPORT", "Could not create report", null)
                         }

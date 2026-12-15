@@ -168,6 +168,29 @@ void main(){
       expect(ExtraState.decode((await reopened.settings())['extras']).goals.length,1);
       final imported=await reopened.exportBackup();
       expect(jsonDecode(imported)['version'],4);
+      // Reject impossible wallet states and roll back every failed import.
+      final allArchived={...sample,'wallets':[{'id':1,'name':'محفظة تجريبية','archived':1}]};
+      await expectLater(reopened.restoreBackup(jsonEncode(allArchived)),throwsA(anything));
+      expect(await reopened.exportBackup(),imported);
+      final invalidArchived={...sample,'wallets':[{'id':1,'name':'محفظة تجريبية','archived':1},{'id':2,'name':'محفظة أخرى'}]};
+      await expectLater(reopened.restoreBackup(jsonEncode(invalidArchived)),throwsA(anything));
+      expect(await reopened.exportBackup(),imported);
+      final nonCashPayment={...sample,
+        'entries':[Entry(id:1,kind:EntryKind.expense,amount:1000,wallet:1,description:'تسوية',day:baghdadToday(),purpose:'adjustment').toMap()],
+        'payments':[{'entry':1,'commitment':1,'period':''}]};
+      await expectLater(reopened.restoreBackup(jsonEncode(nonCashPayment)),throwsA(anything));
+      expect(await reopened.exportBackup(),imported);
+      await reopened.addWallet('محفظة تحويل');
+      final dest=(await reopened.wallets()).keys.singleWhere((id)=>id!=1);
+      await reopened.save(Entry(kind:EntryKind.transfer,amount:80000,wallet:1,destination:dest,description:'تحويل تجريبي',day:baghdadToday()));
+      final transfer=(await reopened.entries()).singleWhere((e)=>e.kind==EntryKind.transfer);
+      await reopened.setDeleted(transfer.id!,true);
+      await reopened.save(Entry(kind:EntryKind.expense,amount:10000,wallet:1,description:'صرف بعد الحذف',day:baghdadToday()));
+      await expectLater(reopened.setDeleted(transfer.id!,false),throwsStateError);
+      expect((await reopened.entries()).singleWhere((e)=>e.id==transfer.id).deleted,true);
+      expect(balances(await reopened.entries(),[1,dest])[1],78000);
+      await reopened.restoreBackup(imported);
+      expect(await reopened.exportBackup(),imported);
       final corrupt={...sample,'entries':[Entry(id:1,kind:EntryKind.income,amount:1000,wallet:999,description:'مرجع غير صالح',day:baghdadToday()).toMap()]};
       await expectLater(reopened.restoreBackup(jsonEncode(corrupt)),throwsA(anything));
       expect(await reopened.exportBackup(),imported);

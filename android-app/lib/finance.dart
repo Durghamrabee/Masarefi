@@ -83,7 +83,7 @@ int totalFor(Iterable<Entry> entries, EntryKind kind, String month) =>
   entries.where((e) => !e.deleted && e.purpose=='normal' && e.day.startsWith(month))
     .fold<int>(0,(sum,e)=>sum+(kind==EntryKind.expense?spending(e):e.kind==kind?e.amount:0));
 
-String categoryOf(Entry e)=>e.kind==EntryKind.transfer?'عمولات التحويل':e.category.trim().isEmpty?e.description:e.category;
+String categoryOf(Entry e)=>e.kind==EntryKind.transfer?'عمولات التحويل':e.category.trim().isEmpty?e.description.trim():e.category.trim();
 
 Map<String,int> spendingByCategory(Iterable<Entry> entries,String month){
   final result=<String,int>{};
