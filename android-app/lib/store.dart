@@ -222,6 +222,8 @@ class Store {
     await db.transaction((tx) async {
       final rows=await tx.query('payments',where:'entry=?',whereArgs:[entry]);
       if(rows.length!=1) throw StateError('Not a payment');
+      final linked=(await tx.query('entries',where:'id=?',whereArgs:[entry])).single;
+      await requireActiveWallet(tx,linked['wallet'] as int);
       final count=await tx.update('entries',{'deleted':1},where:'id=? AND deleted=0',whereArgs:[entry]);
       if(count!=1) throw StateError('Already reversed');
     });
@@ -236,6 +238,7 @@ class Store {
   }
   Future<void> save(Entry e,{bool allowDuplicate=false}) async {
     await db.transaction((tx) async {
+      if(e.id!=null && await exchangeLinked(tx,e.id!))throw StateError('Exchange must be reversed together');
       if(e.id!=null && (await tx.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
         throw StateError('Linked payment must be reversed from commitments');
       }
@@ -307,7 +310,21 @@ class Store {
       }
       final settingsRows=await tx.query('settings');
       final settingsMap={for(final row in settingsRows)row['key'] as String:row['value'] as String};
-      ForeignBook.decode(settingsMap['fxBook']);
+      final foreign=ForeignBook.decode(settingsMap['fxBook']);
+      for(final item in settingsMap.entries.where((x)=>x.key.startsWith('fxLink:'))){
+        final link=jsonDecode(item.value) as Map;
+        final id=link['entry'] as int,delta=link['minor'] as int,rate=link['rate'] as int,fee=link['fee'] as int;
+        final principal=es[id];
+        final feeRow=es[link['feeEntry']];
+        final reversed=link['reversed']==true;
+        if(item.key!='fxLink:$id'||principal==null||principal.purpose!='adjustment'||principal.wallet!=link['wallet']||
+          principal.kind!=(delta>0?EntryKind.expense:EntryKind.income)||principal.amount!=exchangeValue(delta.abs(),rate)||
+          principal.amount!=link['dinars']||principal.deleted!=reversed||principal.day!=link['day']||fee<0||
+          (fee==0?link['feeEntry']!=null:feeRow==null||feeRow.kind!=EntryKind.expense||feeRow.purpose!='normal'||feeRow.amount!=fee||feeRow.wallet!=principal.wallet||feeRow.deleted!=reversed))throw const FormatException('Invalid exchange link');
+        final w=foreign.wallets.singleWhere((w)=>w.code==link['code']);
+        if(!w.moves.any((m)=>m.note=='صرف عملة #$id'&&m.minor==delta&&m.rate==rate&&m.day==principal.day)||
+          (reversed&&!w.moves.any((m)=>m.note=='إلغاء صرف عملة #$id'&&m.minor==-delta&&m.rate==rate)))throw const FormatException('Missing exchange movement');
+      }
       final extra=ExtraState.decode(settingsMap['extras']);
       final ids=(await tx.query('wallets')).map((r)=>r['id']).toSet();
       if(extra.templates.any((t)=>!ids.contains(t.wallet)))throw const FormatException('Missing template wallet');
@@ -322,6 +339,56 @@ class Store {
         }
       }
       await auditTriggers(tx,true);
+    });
+  }
+  Future<bool> exchangeLinked(DatabaseExecutor tx,int id)async{
+    final rows=await tx.query('settings',where:"key LIKE 'fxLink:%'");
+    return rows.any((r){final link=jsonDecode(r['value'] as String) as Map;return link['entry']==id||link['feeEntry']==id;});
+  }
+  Future<void> exchangeCurrency(ExchangeInput x)async{
+    await db.transaction((tx)async{
+      await requireActiveWallet(tx,x.wallet);
+      final es=(await tx.query('entries')).map(Entry.fromMap).toList();
+      final balance=balances(es,[x.wallet])[x.wallet]??0;
+      if(balance+x.iqdDelta<0)throw StateError('Insufficient IQD balance');
+      final rows=await tx.query('settings',where:"key='fxBook'");
+      final book=ForeignBook.decode(rows.isEmpty?null:rows.single['value'] as String);
+      final w=book.wallets.singleWhere((w)=>w.code==x.code);
+      if(w.balance+x.foreignDelta<0)throw StateError('Insufficient foreign currency');
+      final day=baghdadToday();
+      final principal=await tx.insert('entries',Entry(kind:x.buy?EntryKind.expense:EntryKind.income,
+        amount:x.dinars,wallet:x.wallet,description:'صرف عملة: ${currencyNames[x.code]}',day:day,purpose:'adjustment').toMap());
+      final feeEntry=x.fee==0?null:await tx.insert('entries',Entry(kind:EntryKind.expense,amount:x.fee,
+        wallet:x.wallet,description:'عمولة صرف عملة',category:'عمولات التحويل',day:day).toMap());
+      final movement=ForeignMove(day,'صرف عملة #$principal',x.foreignDelta,x.rate);
+      final next=book.withWallet(ForeignWallet(w.code,w.rate,[...w.moves,movement]));
+      await tx.insert('settings',{'key':'fxBook','value':next.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('settings',{'key':'fxLink:$principal','value':jsonEncode({'entry':principal,'feeEntry':feeEntry,'code':x.code,
+        'wallet':x.wallet,'minor':x.foreignDelta,'rate':x.rate,'dinars':x.dinars,'fee':x.fee,'day':day,'reversed':false})});
+    });
+  }
+  Future<void> reverseExchange(int id)async{
+    await db.transaction((tx)async{
+      final rows=await tx.query('settings',where:'key=?',whereArgs:['fxLink:$id']);
+      if(rows.length!=1)throw StateError('Exchange unavailable');
+      final link=jsonDecode(rows.single['value'] as String) as Map<String,dynamic>;
+      if(link['reversed']==true)throw StateError('Already reversed');
+      final wallet=link['wallet'] as int;
+      await requireActiveWallet(tx,wallet);
+      final delta=link['minor'] as int;
+      final book=ForeignBook.decode((await tx.query('settings',where:"key='fxBook'")).single['value'] as String);
+      final w=book.wallets.singleWhere((w)=>w.code==link['code']);
+      if(w.balance-delta<0)throw StateError('Insufficient foreign currency');
+      final es=(await tx.query('entries')).map(Entry.fromMap).toList();
+      final affected=[id,if(link['feeEntry']!=null)link['feeEntry'] as int];
+      if((balances(es.where((e)=>!affected.contains(e.id)),[wallet])[wallet]??0)<0)throw StateError('Insufficient IQD balance');
+      for(final entry in affected){
+        if(await tx.update('entries',{'deleted':1},where:'id=? AND deleted=0',whereArgs:[entry])!=1)throw StateError('Missing exchange movement');
+      }
+      final next=book.withWallet(ForeignWallet(w.code,w.rate,[...w.moves,ForeignMove(baghdadToday(),'إلغاء صرف عملة #$id',-delta,link['rate'] as int)]));
+      link['reversed']=true;
+      await tx.update('settings',{'value':jsonEncode(link)},where:'key=?',whereArgs:['fxLink:$id']);
+      await tx.update('settings',{'value':next.encode()},where:"key='fxBook'");
     });
   }
   Future<void> saveForeign(ForeignBook book,String? expected)async{
@@ -344,6 +411,9 @@ class Store {
       final rows=await tx.query('entries',where:'id=?',whereArgs:[id]);
       if(rows.length!=1)throw StateError('Missing entry');
       final e=Entry.fromMap(rows.single);
+      if(await exchangeLinked(tx,id))throw StateError('Exchange must be reversed together');
+      await requireActiveWallet(tx,e.wallet);
+      if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
       if(!deleted){
         await requireActiveWallet(tx,e.wallet);
         if(e.destination!=null)await requireActiveWallet(tx,e.destination!);

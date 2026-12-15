@@ -43,3 +43,41 @@ class _ForeignEditorState extends State<ForeignEditor>{
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:submit,child:const Text('حفظ'))]);
 }
+
+class ExchangeDialog extends StatefulWidget{
+  final ForeignWallet foreign;
+  final Map<int,String> wallets;
+  const ExchangeDialog({super.key,required this.foreign,required this.wallets});
+  @override
+  State<ExchangeDialog> createState()=>_ExchangeDialogState();
+}
+class _ExchangeDialogState extends State<ExchangeDialog>{
+  late int wallet=widget.wallets.keys.first;
+  late final rate=TextEditingController(text:widget.foreign.rate.toString());
+  final amount=TextEditingController(),fee=TextEditingController(text:'0');
+  bool buy=true;
+  String? error;
+  @override
+  void dispose(){rate.dispose();amount.dispose();fee.dispose();super.dispose();}
+  ExchangeInput? get input{
+    final n=parseMinor(amount.text),r=parseAmount(rate.text),f=fee.text.trim()=='0'?0:parseAmount(fee.text);
+    if(n==null||r==null||f==null)return null;
+    try{return ExchangeInput(widget.foreign.code,wallet,n,r,f,buy);}catch(_){return null;}
+  }
+  @override
+  Widget build(BuildContext context){
+    final x=input;
+    return AlertDialog(title:Text('صرف ${currencyNames[widget.foreign.code]} مقابل الدينار'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        SwitchListTile(title:Text(buy?'شراء العملة الأجنبية':'بيع العملة الأجنبية'),value:buy,onChanged:(v)=>setState(()=>buy=v)),
+        DropdownButtonFormField<int>(value:wallet,decoration:const InputDecoration(labelText:'محفظة الدينار'),items:widget.wallets.entries.map((w)=>DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),onChanged:(v){if(v!=null)setState(()=>wallet=v);}),
+        TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'المبلغ بالعملة الأجنبية'),onChanged:(_)=>setState((){})),
+        TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سعر الوحدة الفعلي بالدينار'),onChanged:(_)=>setState((){})),
+        TextField(controller:fee,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عمولة بالدينار'),onChanged:(_)=>setState((){})),
+        if(x!=null)Text('تغير رصيد الدينار: ${money(x.iqdDelta)}'),
+        const Text('هذه حركة محاسبية؛ لا تنفذ صرافة حقيقية. تُحسب العمولة كمصروف فقط.'),
+        if(error!=null)Text(error!),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+        FilledButton(onPressed:(){if(x==null){setState(()=>error='تحقق من المبالغ');return;}Navigator.pop(context,x);},child:const Text('حفظ'))]);
+  }
+}

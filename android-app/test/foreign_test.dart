@@ -4,6 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:masarefi/foreign.dart';
 
 void main(){
+  test('FX purchase/sale preserves signed values and treats fee separately',(){
+    final buy=ExchangeInput('USD',1,1000,1500,100,true);
+    expect(buy.dinars,15000);expect(buy.iqdDelta,-15100);expect(buy.foreignDelta,1000);
+    final sell=ExchangeInput('USD',1,1000,1500,100,false);
+    expect(sell.iqdDelta,14900);expect(sell.foreignDelta,-1000);
+    expect(()=>exchangeValue(0,1500),throwsArgumentError);
+  });
   test('currency quantity separate from revaluation',(){
     final w=ForeignWallet('USD',1500,[]).move(1234,'2026-01-01','opening');
     expect(w.balance,1234);

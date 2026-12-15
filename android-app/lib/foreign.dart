@@ -97,3 +97,22 @@ String migrateV5Snapshot(String raw){
   ];
   return jsonEncode({'format':'masarefi-backup','version':3,'wallets':wallets,'entries':entries,'commitments':commitments,'payments':[],'settings':settings});
 }
+
+int exchangeValue(int minor,int rate){
+  if(minor<=0||minor>99999999999||rate<=0||rate>1000000)throw ArgumentError('Invalid exchange');
+  final value=(minor*rate+50)~/100;
+  if(value<1||value>1000000000000)throw ArgumentError('Invalid IQD value');
+  return value;
+}
+class ExchangeInput{
+  final String code;
+  final int wallet,minor,rate,fee;
+  final bool buy;
+  ExchangeInput(this.code,this.wallet,this.minor,this.rate,this.fee,this.buy){
+    if(!currencyNames.containsKey(code)||wallet<=0||fee<0||fee>1000000000000)throw ArgumentError('Invalid exchange');
+    exchangeValue(minor,rate);
+  }
+  int get dinars=>exchangeValue(minor,rate);
+  int get iqdDelta=>buy?-dinars-fee:dinars-fee;
+  int get foreignDelta=>buy?minor:-minor;
+}

@@ -133,6 +133,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     return showDialog<String>(context:context,builder:(_)=>BackupPasswordDialog(confirm:confirm));
   }
   ForeignBook get foreign=>ForeignBook.decode(settings['fxBook']);
+  Future<void> exchange(ForeignWallet w)async{
+    if(busy||activeWallets.isEmpty)return;
+    final x=await showDialog<ExchangeInput>(context:context,builder:(_)=>ExchangeDialog(foreign:w,wallets:activeWallets));
+    if(x!=null&&mounted)await mutate(()=>store!.exchangeCurrency(x));
+  }
+  Iterable<Map> get exchanges=>settings.entries.where((e)=>e.key.startsWith('fxLink:')).map((e)=>jsonDecode(e.value) as Map);
+  bool isExchangeEntry(int? id)=>id!=null&&exchanges.any((x)=>x['entry']==id||x['feeEntry']==id);
+  Future<void> reverseExchange(int id)async{
+    if(await confirm('إلغاء صرف العملة','سيعكس طرفي العملية والعمولة المسجلة. استخدمه فقط لتصحيح عملية أُدخلت بالخطأ.')&&mounted){
+      await mutate(()=>store!.reverseExchange(id));
+    }
+  }
   Future<void> editForeign(String operation,[ForeignWallet? w])async{
     if(busy)return;
     final book=foreign;
@@ -442,7 +454,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     subtitle: Text('${e.day} · ${wallets[e.wallet] ?? "—"}${e.destination == null ? "" : " ← ${wallets[e.destination] ?? "—"}"}${e.fee>0?" · عمولة ${money(e.fee)}":""}${e.category.isEmpty?"":" · ${e.category}"}'),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
-      if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
+      if(isExchangeEntry(e.id)) const Tooltip(message:'حركة مرتبطة بصرف عملة',child:Icon(Icons.currency_exchange))
+      else if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
       else PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
         if (v == 'edit') { edit(e); } else if(v=='template'){templateFrom(e);} else if(v=='receipt'){receipt(e);} else { toggle(e); }
       }, itemBuilder: (_) => [
@@ -652,9 +665,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 Wrap(spacing:8,children:[
                   FilledButton(onPressed:busy?null:()=>editForeign('in',w),child:const Text('إيداع')),
                   OutlinedButton(onPressed:busy?null:()=>editForeign('out',w),child:const Text('صرف')),
+                  OutlinedButton(onPressed:busy?null:()=>exchange(w),child:const Text('صرف مقابل الدينار')),
                 ]),
                 for(final move in w.moves.reversed)ListTile(title:Text(move.note),subtitle:Text('${move.day} · سعر ${money(move.rate)}'),trailing:Text(minorText(move.minor))),
               ])),
+            if(exchanges.isNotEmpty)ExpansionTile(title:const Text('سجل صرف العملات'),children:[
+              for(final x in exchanges)ListTile(title:Text('${currencyNames[x["code"]]} · ${minorText(x["minor"] as int)}'),
+                subtitle:Text('${x["day"]} · ${money(x["dinars"] as int)} · عمولة ${money(x["fee"] as int)}'),
+                trailing:x['reversed']==true?const Text('ملغاة'):TextButton(onPressed:busy?null:()=>reverseExchange(x['entry'] as int),child:const Text('إلغاء'))),
+            ]),
             const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
             FilledButton.icon(onPressed:busy || activeWallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
