@@ -10,6 +10,8 @@ import 'extras.dart';
 import 'extras_page.dart';
 import 'dart:convert';
 
+final appearance=ValueNotifier<(ThemeMode,Color)>((ThemeMode.system,const Color(0xff08473b)));
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const Masarefi());
@@ -17,15 +19,17 @@ void main() {
 class Masarefi extends StatelessWidget {
   const Masarefi({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder<(ThemeMode,Color)>(valueListenable:appearance,
+    builder:(context,style,child)=>MaterialApp(
     title: 'مصاريفي', debugShowCheckedModeBanner: false,
     locale: const Locale('ar'), supportedLocales: const [Locale('ar')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(colorSchemeSeed: const Color(0xff08473b), useMaterial3: true),
-    darkTheme: ThemeData(colorSchemeSeed: const Color(0xff08473b),
+    themeMode:style.$1,
+    theme: ThemeData(colorSchemeSeed: style.$2, useMaterial3: true),
+    darkTheme: ThemeData(colorSchemeSeed: style.$2,
       brightness: Brightness.dark, useMaterial3: true),
     home: const Home(),
-  );
+  ));
 }
 
 String kindLabel(EntryKind k) => switch(k) {
@@ -116,7 +120,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final values=await showDialog<List<int>>(context:context,builder:(_)=>AllocationDialog(values:allocationFrom(settings['allocation'])));
     if(values!=null&&mounted)await mutate(()=>store!.setSetting('allocation',values.join(',')));
   }
-  Future<void> backup(bool restore)async{
+  Future<String?> backupPassword(bool confirm)async{
+    return showDialog<String>(context:context,builder:(_)=>BackupPasswordDialog(confirm:confirm));
+  }
+  Future<void> backup(bool restore,{bool encrypted=false})async{
     if(busy)return;
     if(restore){
       final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -131,10 +138,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(restore){
         final data=await NativeTools.importBackup();
         if(data==null)return;
-        await store!.restoreBackup(data);
+        var plain=data;
+        if(data.startsWith('MASAREFI-ENC-1:')){
+          final password=await backupPassword(false);
+          if(password==null)return;
+          plain=await NativeTools.decryptBackup(data,password);
+        }
+        await store!.restoreBackup(plain);
         await refresh();
       }else{
-        if(!await NativeTools.exportBackup(await store!.exportBackup()))return;
+        var data=await store!.exportBackup();
+        if(encrypted){
+          final password=await backupPassword(true);
+          if(password==null)return;
+          data=await NativeTools.encryptBackup(data,password);
+        }
+        if(!await NativeTools.exportBackup(data))return;
       }
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(restore?'تم استرجاع السجل':'تم تصدير النسخة')));
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر إكمال النسخ؛ تحقق من صيغة الملف.')));}
@@ -155,7 +174,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final c=await store!.commitments();
     final p=await store!.payments();
     final s=await store!.settings();
-    if (mounted) setState(() { wallets = w; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
+    if (mounted) {
+      setState(() { wallets = w; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
+      final theme=ThemeMode.values.where((x)=>x.name==s['theme']).firstOrNull??ThemeMode.system;
+      final seed=int.tryParse(s['seed']??'')??0xff08473b;
+      appearance.value=(theme,Color(seed));
+      try{await NativeTools.updateWidget(s['widgetBalance']=='on'?money(balances(e,w.keys).values.fold<int>(0,(a,b)=>a+b)):null);}catch(_){}
+    }
   }
   Future<void> mutate(Future<void> Function() action) async {
     if (busy) return;
@@ -403,11 +428,26 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         : SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
           if(page==5)...[
             Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
-            SwitchListTile(title:const Text('قفل باستخدام رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
+            SwitchListTile(title:const Text('قفل بالبصمة أو رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
             SwitchListTile(title:const Text('تذكير يومي على Android'),subtitle:const Text('نحو التاسعة صباحاً بتوقيت بغداد؛ قد يؤخره النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
-            ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة JSON'),onTap:busy?null:()=>backup(false)),
-            ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة JSON'),onTap:busy?null:()=>backup(true)),
-            const Text('ملف النسخة غير مشفر؛ احفظه بمكان خاص. حذف التطبيق قد يحذف سجله. لا تشارك نسخة تحتوي بياناتك المالية.'),
+            ListTile(leading:const Icon(Icons.enhanced_encryption),title:const Text('تصدير نسخة مشفرة بكلمة مرور'),
+              subtitle:const Text('يمكن اختيار Google Drive إذا كان مثبتاً. لا ترفع كلمة المرور مع الملف.'),
+              onTap:busy?null:()=>backup(false,encrypted:true)),
+            ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة JSON غير مشفرة'),onTap:busy?null:()=>backup(false)),
+            ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
+            const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),
+            const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
+            ListTile(title:const Text('المظهر'),trailing:DropdownButton<ThemeMode>(value:appearance.value.$1,items:const [
+              DropdownMenuItem(value:ThemeMode.system,child:Text('النظام')),
+              DropdownMenuItem(value:ThemeMode.light,child:Text('فاتح')),
+              DropdownMenuItem(value:ThemeMode.dark,child:Text('داكن')),
+            ],onChanged:busy?null:(v){if(v!=null)mutate(()=>store!.setSetting('theme',v.name));})),
+            Wrap(spacing:8,children:[for(final c in [0xff08473b,0xff284c8e,0xff67438f,0xff8b4a25])
+              ChoiceChip(label:CircleAvatar(radius:11,backgroundColor:Color(c)),selected:appearance.value.$2==Color(c),
+                onSelected:busy?null:(_)=>mutate(()=>store!.setSetting('seed',c.toString())))]),
+            SwitchListTile(title:const Text('عرض الرصيد في Widget الشاشة الرئيسية'),
+              subtitle:const Text('اختياري؛ قد يراه من ينظر إلى هاتفك. أضف Widget مصاريفي من شاشة Android الرئيسية.'),
+              value:settings['widgetBalance']=='on',onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('widgetBalance',v?'on':'off'))),
           ],
           if (page == 0) ...[
             summary('رصيدي الكلي', balance, Icons.account_balance_wallet),
@@ -634,4 +674,32 @@ class _EntryDialogState extends State<EntryDialog> {
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:submit,child:const Text('حفظ'))],
   );
+}
+
+class BackupPasswordDialog extends StatefulWidget{
+  final bool confirm;
+  const BackupPasswordDialog({super.key,required this.confirm});
+  @override
+  State<BackupPasswordDialog> createState()=>_BackupPasswordDialogState();
+}
+class _BackupPasswordDialogState extends State<BackupPasswordDialog>{
+  final password=TextEditingController(),again=TextEditingController();
+  String? error;
+  @override
+  void dispose(){password.dispose();again.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>AlertDialog(title:const Text('كلمة مرور النسخة المشفرة'),
+    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Text('احفظ كلمة المرور؛ لا يمكن استعادة النسخة بدونها. استخدم 12 محرفاً على الأقل.'),
+      TextField(controller:password,obscureText:true,enableSuggestions:false,autocorrect:false,
+        decoration:const InputDecoration(labelText:'كلمة المرور')),
+      if(widget.confirm)TextField(controller:again,obscureText:true,enableSuggestions:false,autocorrect:false,
+        decoration:const InputDecoration(labelText:'تأكيد كلمة المرور')),
+      if(error!=null)Text(error!),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+      FilledButton(onPressed:(){
+        final v=password.text;
+        if(v.length<12||v.length>256||(widget.confirm&&v!=again.text)){setState(()=>error='كلمة المرور قصيرة أو غير متطابقة');return;}
+        Navigator.pop(context,v);
+      },child:const Text('متابعة'))]);
 }

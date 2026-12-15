@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.Manifest
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.biometrics.BiometricManager
+import android.os.CancellationSignal
 import android.content.pm.PackageManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -48,9 +51,42 @@ class MainActivity : FlutterActivity() {
                         if (enabled && !keyguard.isDeviceSecure) result.success(false)
                         else result.success(prefs.edit().putBoolean("lock", enabled).commit())
                     }
+                    "widget" -> {
+                        FinanceWidget.updateBalance(this, call.arguments as? String)
+                        result.success(null)
+                    }
+                    "encryptBackup", "decryptBackup" -> {
+                        val data = call.argument<String>("data")
+                        val password = call.argument<String>("password")
+                        if (data == null || password == null) {
+                            result.error("CRYPTO", "Invalid data", null)
+                        } else {
+                            pending = result
+                            Thread {
+                                try {
+                                    val output = if (call.method == "encryptBackup") BackupCrypto.encrypt(data, password) else BackupCrypto.decrypt(data, password)
+                                    runOnUiThread { pending = null; result.success(output) }
+                                } catch (e: Exception) {
+                                    runOnUiThread { pending = null; result.error("CRYPTO", "Cannot open or encrypt backup", null) }
+                                }
+                            }.start()
+                        }
+                    }
                     "authenticate" -> {
                         if (!keyguard.isDeviceSecure) result.success(false)
-                        else {
+                        else if (Build.VERSION.SDK_INT >= 30) {
+                            pending = result
+                            try {
+                                BiometricPrompt.Builder(this)
+                                    .setTitle("مصاريفي")
+                                    .setSubtitle("تحقق لفتح السجل المالي")
+                                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                                    .build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                                        override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) { pending = null; result.success(true) }
+                                        override fun onAuthenticationError(code: Int, message: CharSequence) { pending = null; result.success(false) }
+                                    })
+                            } catch (e: Exception) { pending = null; result.success(false) }
+                        } else {
                             @Suppress("DEPRECATION")
                             val intent = keyguard.createConfirmDeviceCredentialIntent("مصاريفي", "أكد قفل الهاتف لفتح السجل المالي")
                             if (intent == null) result.success(false)
@@ -92,7 +128,7 @@ class MainActivity : FlutterActivity() {
                             launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
                                 type = "application/json"
-                                putExtra(Intent.EXTRA_TITLE, "Masarefi-backup.json")
+                                putExtra(Intent.EXTRA_TITLE, if (value.startsWith("MASAREFI-ENC-1:")) "Masarefi-encrypted.json" else "Masarefi-backup.json")
                             }, 101, result)
                         }
                     }
@@ -164,7 +200,7 @@ class MainActivity : FlutterActivity() {
                     while (true) {
                         val n = it.read(buffer)
                         if (n < 0) break
-                        if (bytes.size() + n > if (requestCode == 105) 2_000_000 else 20_000_000) error("File exceeds limit")
+                        if (bytes.size() + n > (if (requestCode == 105) 2_000_000 else 20_000_000)) error("File exceeds limit")
                         bytes.write(buffer, 0, n)
                     }
                 }

@@ -8,6 +8,11 @@ class NativeTools {
   static Future<bool> setNotifications(bool enabled)=>_bool('notifications',enabled);
   static Future<String?> pickReceipt()=>channel.invokeMethod<String>('pickReceipt');
   static Future<bool> exportReport(String format,String month,List<List<Object?>> rows)=>_bool('exportReport',{'format':format,'month':month,'rows':rows});
+  static Future<String> encryptBackup(String data,String password)async=>
+    (await channel.invokeMethod<String>('encryptBackup',{'data':data,'password':password}))!;
+  static Future<String> decryptBackup(String data,String password)async=>
+    (await channel.invokeMethod<String>('decryptBackup',{'data':data,'password':password}))!;
+  static Future<void> updateWidget(String? balance)=>channel.invokeMethod<void>('widget',balance);
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
   static Future<bool> lockEnabled()=>_bool('lockEnabled');
