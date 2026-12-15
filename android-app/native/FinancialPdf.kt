@@ -38,6 +38,18 @@ object FinancialPdf {
 
     private data class Column(val label: String, val width: Int, val numeric: Boolean = false, val date: Boolean = false)
     private data class RenderRow(val cells: List<StaticLayout>, val height: Float)
+    private data class CategoryRow(val name: String, val amount: Long, val total: Boolean = false)
+    private data class StatementPage(
+        val ledger: MutableList<RenderRow> = mutableListOf(),
+        val categories: MutableList<CategoryRow> = mutableListOf(),
+        var endY: Float = CONT_Y + HEADER_H,
+        var categoryY: Float = 0f,
+        val ledgerPage: Boolean = true
+    )
+    private const val CATEGORY_TITLE_H = 27f
+    private const val CATEGORY_HEADER_H = 27f
+    private const val CATEGORY_ROW_H = 30f
+    private const val CATEGORY_GAP = 12f
     private fun text(value: String, width: Int, size: Float, color: Int = ink, bold: Boolean = false,
                      ltr: Boolean = false, center: Boolean = false, maxLines: Int = 6): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -72,6 +84,43 @@ object FinancialPdf {
     private fun value(row: List<Any?>, index: Int): String = row.getOrNull(index)?.toString()?.trim().orEmpty()
     private fun number(row: List<Any?>, index: Int): Long = (row.getOrNull(index) as? Number)?.toLong() ?: 0L
 
+    private fun drawCategorySummary(canvas: Canvas, start: Float, rows: List<CategoryRow>, total: Long) {
+        draw(canvas, text("ملخص المصروفات حسب التصنيف", TABLE_W, 12f, green, true), LEFT, start)
+        var y = start + CATEGORY_TITLE_H
+        val widths = listOf(245, 156, 130)
+        val labels = listOf("التصنيف", "المبلغ بالدينار", "نسبة الصرف")
+        box(canvas, LEFT, y, TABLE_W.toFloat(), CATEGORY_HEADER_H, green)
+        var x = RIGHT
+        for (i in widths.indices) {
+            x -= widths[i]
+            val heading = text(labels[i], widths[i] - 14, 10f, white, true, center = true)
+            draw(canvas, heading, x + 7, y + (CATEGORY_HEADER_H - heading.height) / 2)
+        }
+        y += CATEGORY_HEADER_H
+        for ((index, row) in rows.withIndex()) {
+            val fraction = if (total > 0) row.amount.toDouble() / total.toDouble() else 0.0
+            val percentage = if (total == 0L) "—" else String.format(Locale.US, "%.1f%%", fraction * 100)
+            val background = if (row.total) Color.rgb(225, 238, 233) else if (index % 2 == 0) pale else white
+            box(canvas, LEFT, y, TABLE_W.toFloat(), CATEGORY_ROW_H, background)
+            x = RIGHT - widths[0]
+            val category = text(row.name, widths[0] - 14, 10f, ink, row.total, maxLines = 1)
+            draw(canvas, category, x + 7, y + (CATEGORY_ROW_H - category.height) / 2)
+            x -= widths[1]
+            val amount = text(money(row.amount), widths[1] - 14, 10f, ink, true, ltr = true, center = true)
+            draw(canvas, amount, x + 7, y + (CATEGORY_ROW_H - amount.height) / 2)
+            x -= widths[2]
+            val percent = text(percentage, widths[2] - 14, 10f, green, row.total, ltr = true, center = true)
+            draw(canvas, percent, x + 7, y + 3f)
+            if (!row.total && total > 0L) {
+                val track = widths[2] - 28f
+                box(canvas, x + 14, y + 21f, track, 3f, rule, 1.5f)
+                box(canvas, x + 14 + track * (1f - fraction.toFloat()), y + 21f, track * fraction.toFloat(), 3f, green, 1.5f)
+            }
+            line(canvas, LEFT, y + CATEGORY_ROW_H, RIGHT, y + CATEGORY_ROW_H)
+            y += CATEGORY_ROW_H
+        }
+    }
+
     fun create(month: String, rows: List<List<Any?>>): ByteArray {
         require(month.matches(Regex("[0-9]{4}-(0[1-9]|1[0-2])")))
         require(rows.size >= 3 && rows.all { it.size == 8 })
@@ -80,6 +129,24 @@ object FinancialPdf {
         val income = number(rows[rows.lastIndex - 1], 6)
         val expense = number(rows.last(), 6)
         val net = income - expense
+        // Match the ledger's spending definition: normal expenses and transfer
+        // commissions only. Opening balances, adjustments and income are excluded.
+        val byCategory = linkedMapOf<String, Long>()
+        for (row in movements) {
+            val type = value(row, 5)
+            val amount = when (type) {
+                "صرف" -> number(row, 6)
+                "تحويل" -> number(row, 7)
+                else -> 0L
+            }
+            require(amount >= 0L)
+            if (amount == 0L) continue
+            val category = if (type == "تحويل") "عمولات التحويل" else value(row, 2).ifBlank { "غير مصنف" }
+            byCategory[category] = (byCategory[category] ?: 0L) + amount
+        }
+        require(byCategory.values.sum() == expense) { "Category summary does not match total spending" }
+        val categoryRows = byCategory.entries.sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+            .map { CategoryRow(it.key, it.value) } + CategoryRow("الإجمالي", expense, total = true)
         val hasFees = movements.any { number(it, 7) != 0L }
         val columns = if (hasFees) listOf(
             Column("التاريخ", 68, date = true), Column("الوصف", 116), Column("التصنيف", 70),
@@ -107,22 +174,47 @@ object FinancialPdf {
             RenderRow(cells, max(30f, cells.maxOf { it.height }.toFloat() + 14f))
         }
         // Prepaginate so every footer can display the total number of pages.
-        val pages = mutableListOf<MutableList<RenderRow>>(mutableListOf())
-        var y = FIRST_Y + HEADER_H
+        val pages = mutableListOf(StatementPage(endY = FIRST_Y + HEADER_H))
         for (row in rendered) {
-            if (y + row.height > TABLE_BOTTOM && pages.last().isNotEmpty()) {
-                pages.add(mutableListOf())
-                y = CONT_Y + HEADER_H
+            var current = pages.last()
+            if (current.endY + row.height > TABLE_BOTTOM && current.ledger.isNotEmpty()) {
+                current = StatementPage()
+                pages.add(current)
             }
-            require(y + row.height <= TABLE_BOTTOM)
-            pages.last().add(row)
-            y += row.height
+            require(current.endY + row.height <= TABLE_BOTTOM)
+            current.ledger.add(row)
+            current.endY += row.height
+        }
+        // Append the summary after the ledger, using remaining space when practical.
+        // Each continuation page repeats the category heading and column labels.
+        if (movements.isEmpty()) pages.last().endY += 48f
+        var nextCategory = 0
+        while (nextCategory < categoryRows.size) {
+            var current = pages.last()
+            val start = current.endY + CATEGORY_GAP
+            val space = TABLE_BOTTOM - start - CATEGORY_TITLE_H - CATEGORY_HEADER_H
+            val capacity = (space / CATEGORY_ROW_H).toInt()
+            // Do not orphan a heading or show just the final total on a new page
+            // when a data row can be moved along with it.
+            val minimum = if (categoryRows.size - nextCategory > 1) 2 else 1
+            if (capacity < minimum) {
+                current = StatementPage(endY = 92f, ledgerPage = false)
+                pages.add(current)
+            }
+            current.categoryY = current.endY + CATEGORY_GAP
+            val maxRows = ((TABLE_BOTTOM - current.categoryY - CATEGORY_TITLE_H - CATEGORY_HEADER_H) / CATEGORY_ROW_H).toInt()
+            var take = minOf(maxRows, categoryRows.size - nextCategory)
+            if (categoryRows.size - nextCategory - take == 1 && take > 1) take--
+            require(take > 0)
+            current.categories.addAll(categoryRows.subList(nextCategory, nextCategory + take))
+            nextCategory += take
+            current.endY = current.categoryY + CATEGORY_TITLE_H + CATEGORY_HEADER_H + take * CATEGORY_ROW_H
         }
         val title = "${months[month.substring(5).toInt() - 1]} ${month.substring(0, 4)}"
         val doc = PdfDocument()
         try {
             var rowIndex = 0
-            for ((pageIndex, pageRows) in pages.withIndex()) {
+            for ((pageIndex, statement) in pages.withIndex()) {
                 val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageIndex + 1).create())
                 val canvas = page.canvas
                 canvas.drawColor(white)
@@ -145,6 +237,7 @@ object FinancialPdf {
                     }
                     draw(canvas, text("الحركات المسجلة", 250, 12f, green, true), RIGHT - 250f, 164f)
                 }
+                if (statement.ledgerPage) {
                 var tableY = if (pageIndex == 0) FIRST_Y else CONT_Y
                 box(canvas, LEFT, tableY, TABLE_W.toFloat(), HEADER_H, green)
                 var x = RIGHT
@@ -154,7 +247,7 @@ object FinancialPdf {
                     draw(canvas, label, x + 6, tableY + (HEADER_H - label.height) / 2)
                 }
                 tableY += HEADER_H
-                for (row in pageRows) {
+                for (row in statement.ledger) {
                     box(canvas, LEFT, tableY, TABLE_W.toFloat(), row.height, if (rowIndex % 2 == 0) white else pale)
                     x = RIGHT
                     for ((i, c) in columns.withIndex()) {
@@ -169,6 +262,10 @@ object FinancialPdf {
                 }
                 if (movements.isEmpty()) {
                     draw(canvas, text("لا توجد حركات مسجلة في هذا الشهر", TABLE_W - 20, 12f, muted, center = true), LEFT + 10, tableY + 20)
+                }
+                }
+                if (statement.categories.isNotEmpty()) {
+                    drawCategorySummary(canvas, statement.categoryY, statement.categories, expense)
                 }
                 line(canvas, LEFT, 796f, RIGHT, 796f)
                 draw(canvas, text("صفحة ${pageIndex + 1} من ${pages.size}", 160, 9f, muted, center = true), (PAGE_W - 160) / 2f, 806f)

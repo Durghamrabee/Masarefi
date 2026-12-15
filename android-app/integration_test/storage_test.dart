@@ -29,8 +29,19 @@ void main(){
       ['إجمالي الصرف','','','','','',n*1500-(fees&&n>0?1250:0),0],
     ];
     expect(await NativeTools.reportPageCount('2026-11',reportRows(0)),1);
-    expect(await NativeTools.reportPageCount('2026-11',reportRows(13)),1);
+    expect(await NativeTools.reportPageCount('2026-11',reportRows(13)),greaterThanOrEqualTo(1));
+    expect(await NativeTools.reportPageCount('2026-11',reportRows(3,fees:true)),1);
     expect(await NativeTools.reportPageCount('2026-11',reportRows(95,fees:true)),greaterThan(1));
+    final mixed=reportRows(3,fees:true);
+    mixed.insert(4,['2026-11-15','تسوية اختبار','مواصلات','نقدي','','تسوية',99999,0]);
+    mixed.insert(4,['2026-11-15','رصيد افتتاحي','عمل','نقدي','','رصيد افتتاحي',90000,0]);
+    expect(await NativeTools.reportPageCount('2026-11',mixed),1);
+    final badTotal=reportRows(3,fees:true);
+    badTotal.last[6]=999999;
+    await expectLater(NativeTools.reportPageCount('2026-11',badTotal),throwsA(anything));
+    final many=reportRows(95);
+    for(var i=1;i<=95;i++){many[i][2]='تصنيف $i';}
+    expect(await NativeTools.reportPageCount('2026-11',many),greaterThan(5));
     final root=await getDatabasesPath();
     final old=p.join(root,'masarefi.db');
     final encrypted=p.join(root,'masarefi-encrypted.db');
