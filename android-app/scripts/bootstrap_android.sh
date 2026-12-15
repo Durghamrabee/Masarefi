@@ -26,5 +26,28 @@ s = s.replace('</application>', '''<receiver android:name=".ReminderReceiver" an
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/finance_widget_info"/>
         </receiver>
     </application>''')
+s = s.replace('@mipmap/ic_launcher', '@drawable/masarefi_icon')
 p.write_text(s)
+gradle = Path('android/app/build.gradle.kts')
+g = gradle.read_text()
+old = 'signingConfig = signingConfigs.getByName("debug")'
+if old not in g:
+    raise RuntimeError('Flutter signing template changed; review generated build script')
+g = g.replace(old, 'signingConfig = signingConfigs.findByName("masarefiRelease")')
+anchor = '    buildTypes {'
+if anchor not in g:
+    raise RuntimeError('Flutter buildTypes template changed')
+g = g.replace(anchor, '''    val releaseKey = System.getenv("MASAREFI_RELEASE_KEYSTORE")
+    if (releaseKey != null) {
+        signingConfigs {
+            create("masarefiRelease") {
+                storeFile = file(releaseKey)
+                storePassword = System.getenv("MASAREFI_STORE_PASSWORD") ?: error("Missing store password")
+                keyAlias = System.getenv("MASAREFI_KEY_ALIAS") ?: error("Missing key alias")
+                keyPassword = System.getenv("MASAREFI_KEY_PASSWORD") ?: error("Missing key password")
+            }
+        }
+    }
+    buildTypes {''', 1)
+gradle.write_text(g)
 PY
