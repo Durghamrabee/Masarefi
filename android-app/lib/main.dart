@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'finance.dart';
 import 'store.dart';
+import 'planning.dart';
+import 'planning_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +36,9 @@ class _HomeState extends State<Home> {
   Store? store;
   Map<int,String> wallets = {};
   List<Entry> entries = [];
+  List<Commitment> commitments=[];
+  List<Payment> payments=[];
+  Map<String,String> settings={};
   int page = 0;
   bool loading = true, busy = false;
   String? error;
@@ -51,7 +56,10 @@ class _HomeState extends State<Home> {
   Future<void> refresh() async {
     final w = await store!.wallets();
     final e = await store!.entries();
-    if (mounted) setState(() { wallets = w; entries = e; loading = false; error = null; });
+    final c=await store!.commitments();
+    final p=await store!.payments();
+    final s=await store!.settings();
+    if (mounted) setState(() { wallets = w; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
   }
   Future<void> mutate(Future<void> Function() action) async {
     if (busy) return;
@@ -97,7 +105,8 @@ class _HomeState extends State<Home> {
     subtitle: Text('${e.day} · ${wallets[e.wallet] ?? "—"}${e.destination == null ? "" : " ← ${wallets[e.destination] ?? "—"}"}'),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
-      PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
+      if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
+      else PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
         if (v == 'edit') { edit(e); } else { toggle(e); }
       }, itemBuilder: (_) => [
         if (!e.deleted) const PopupMenuItem(value:'edit', child: Text('تعديل')),
@@ -105,12 +114,60 @@ class _HomeState extends State<Home> {
       ]),
     ]),
   );
+  Future<void> addCommitment() async {
+    final c=await showDialog<Commitment>(context:context,builder:(_)=>const CommitmentDialog());
+    if(c!=null && mounted) await mutate(()=>store!.addCommitment(c));
+  }
+  Future<void> payCommitment(Commitment c,String period) async{
+    final p=await showDialog<PaymentInput>(context:context,builder:(_)=>PaymentDialog(
+      wallets:wallets,max:remaining(c,payments,period),outgoing:c.outgoing));
+    if(p!=null && mounted)await mutate(()=>store!.pay(c.id!,period,p.amount,p.wallet,baghdadToday()));
+  }
+  Future<void> changeReserve(String key,String label)async{
+    final v=await showDialog<String>(context:context,builder:(_)=>SettingsInput(
+      title:label,value:settings[key]??'0',hint:'المبلغ بالدينار؛ صفر للإلغاء'));
+    if(v==null || !mounted)return;
+    final n=v=='0'?0:parseAmount(v);
+    if(n==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ غير صالح')));return;}
+    await mutate(()=>store!.setSetting(key,n.toString()));
+  }
+  Future<void> reverse(Payment p)async{
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('إلغاء تسجيل الدفعة؟'),content:const Text('يرجع المبلغ إلى حالة غير مسددة ويُعكس أثره في المحفظة.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))]));
+    if(ok==true && mounted)await mutate(()=>store!.reversePayment(p.entry));
+  }
+  Widget commitmentCard(Commitment c){
+    final period=nextPeriod(c,payments);
+    final left=period==null?0:remaining(c,payments,period);
+    final history=payments.where((p)=>p.commitment==c.id && !p.deleted);
+    return Card(child:ExpansionTile(title:Text(c.name),subtitle:Text(
+      '${commitmentLabel(c.kind)} · ${c.archived?"متوقف":period==null?"مسدد":money(left)}'),
+      children:[
+        ListTile(title:Text('القيمة الأصلية: ${money(c.amount)}'),subtitle:Text(period==null?'مكتمل':period.isEmpty?'بدون موعد':'الاستحقاق: $period')),
+        if(c.kind==CommitmentKind.subscription) ListTile(title:Text('التكرار: ${c.repeat==Repeat.monthly?"شهري":"سنوي"}')),
+        if(!c.archived && period!=null) FilledButton(onPressed:busy?null:()=>payCommitment(c,period),child:Text(c.outgoing?'تسديد':'قبض')),
+        for(final p in history) ListTile(title:Text('دفعة ${money(p.amount)}'),subtitle:Text(p.period.isEmpty?'بدون موعد':p.period),
+          trailing:TextButton(onPressed:busy?null:()=>reverse(p),child:const Text('إلغاء الدفعة'))),
+        TextButton(onPressed:busy?null:()=>mutate(()=>store!.archiveCommitment(c.id!,!c.archived)),
+          child:Text(c.archived?'إعادة التفعيل':'إيقاف المتابعة')),
+      ]));
+  }
   Widget summary(String label, int value, IconData icon) => Card(child: ListTile(
     leading: Icon(icon), title: Text(label), subtitle: Text(money(value),
       style: Theme.of(context).textTheme.titleLarge)));
   @override
   Widget build(BuildContext context) {
     final bal = balances(entries, wallets.keys);
+    final today=baghdadToday();
+    final balance=bal.values.fold<int>(0,(a,b)=>a+b);
+    final reserve=int.tryParse(settings['reserve']??'0')??0;
+    final goal=int.tryParse(settings['goal']??'0')??0;
+    final plan=makePlan(balance,reserve,commitments,payments,today,includeUndated:settings['undated']!='off');
+    final upcoming=dues(commitments,payments,dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:29))));
+    final alertUntil=dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:3)));
+    final alerts=upcoming.where((d)=>d.period.isNotEmpty&&d.period.compareTo(alertUntil)<=0).toList();
     final active = entries.where((e) => !e.deleted).toList();
     final trash = entries.where((e) => e.deleted).toList();
     final monthly = active.where((e) => e.day.startsWith(month)).toList();
@@ -130,7 +187,14 @@ class _HomeState extends State<Home> {
           Text(error!), TextButton(onPressed: start, child: const Text('إعادة المحاولة'))]))
         : SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
           if (page == 0) ...[
-            summary('رصيدي الكلي', bal.values.fold(0,(a,b)=>a+b), Icons.account_balance_wallet),
+            summary('رصيدي الكلي', balance, Icons.account_balance_wallet),
+            summary('المتاح للصرف بعد الحجز',plan.available,Icons.account_balance),
+            summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
+            if(alerts.isNotEmpty || plan.available<0) Card(child:ListTile(
+              leading:const Icon(Icons.notifications_active),title:Text('${alerts.length} استحقاق قريب أو متأخر'),
+              subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),
+              onTap:()=>setState(()=>page=4))),
+
             Row(children: [
               Expanded(child: FilledButton.icon(onPressed: busy ? null : () => edit(),
                 icon:const Icon(Icons.remove), label:const Text('صرف'))),
@@ -153,6 +217,7 @@ class _HomeState extends State<Home> {
           ],
           if (page == 2) ...[
             for(final w in wallets.entries) summary(w.value, bal[w.key] ?? 0, Icons.wallet),
+            const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
             FilledButton.icon(onPressed:busy || wallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
               icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين المحافظ')),
@@ -164,7 +229,44 @@ class _HomeState extends State<Home> {
             summary('الصرف الشهري',totalFor(entries,EntryKind.expense,month),Icons.trending_down),
             summary('صافي الشهر',totalFor(entries,EntryKind.income,month)-totalFor(entries,EntryKind.expense,month),Icons.insights),
             Text('الصرف حسب الوصف',style:Theme.of(context).textTheme.titleLarge),
-            ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)))),
+            ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
+              subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
+            const Divider(), const Text('توزيع الدخل (اقتراح قابل للتعديل لاحقاً)'),
+            for(final item in [
+              ('مصاريف',0),('توفير',1),('عمل',2),('طوارئ',3)
+            ]) ListTile(title:Text(item.$1),trailing:Text(money(allocateIncome(
+              totalFor(entries,EntryKind.income,month),[50,20,20,10])[item.$2]))),
+          ],
+          if(page==4)...[
+            FilledButton.icon(onPressed:busy?null:addCommitment,icon:const Icon(Icons.add),label:const Text('دين / اشتراك / مستحق جديد')),
+            for(final c in commitments) commitmentCard(c),
+            if(commitments.isEmpty)const Text('لا توجد التزامات مسجلة.'),
+            const Divider(),Text('خطة الثلاثين يوماً',style:Theme.of(context).textTheme.titleLarge),
+            summary('الالتزامات المستحقة',plan.outstanding,Icons.event_note),
+            summary('حجز الادخار',reserve,Icons.savings),
+            summary('المتاح للصرف',plan.available,Icons.account_balance),
+            summary('المبلغ اليومي',plan.daily,Icons.today),
+            if(plan.available<0)Text('عجز بمبلغ ${money(-plan.available)}'),
+            SwitchListTile(title:const Text('احتساب الديون بلا موعد'),value:settings['undated']!='off',
+              onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('undated',v?'on':'off'))),
+            ListTile(title:const Text('تعديل مبلغ الحجز'),trailing:Text(money(reserve)),onTap:busy?null:()=>changeReserve('reserve','حجز الادخار')),
+            ListTile(title:const Text('هدف التوفير'),trailing:Text(money(goal)),onTap:busy?null:()=>changeReserve('goal','هدف التوفير')),
+            if(goal>0)...[
+              LinearProgressIndicator(value:(reserve/goal).clamp(0.0,1.0).toDouble()),
+              Text('تم حجز ${(reserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
+            ],
+            const Divider(),Text('التقويم المالي: حتى 30 يوماً',style:Theme.of(context).textTheme.titleLarge),
+            for(final d in upcoming)ListTile(
+              leading:Icon(d.commitment.outgoing?Icons.event_busy:Icons.event_available),
+              title:Text(d.commitment.name),subtitle:Text(d.period.isEmpty?'بدون موعد':
+                d.period.compareTo(today)<0?'${d.period} · متأخر':d.period),
+              trailing:Text(money(d.amount))),
+            const Divider(),Text('التنبيهات داخل التطبيق',style:Theme.of(context).textTheme.titleLarge),
+            for(final d in alerts)ListTile(leading:const Icon(Icons.notifications),title:Text(d.commitment.name),
+              subtitle:Text(d.period),trailing:Text(money(d.amount))),
+            if(alerts.isEmpty)const Text('ماكو استحقاقات مؤرخة خلال 3 أيام أو متأخرة.'),
+            if(plan.available<0)const Text('الرصيد لا يكفي لتغطية الالتزامات والحجز.'),
+
           ],
         ])),
       bottomNavigationBar: NavigationBar(selectedIndex:page,onDestinationSelected:(n)=>setState(()=>page=n),destinations:const [
@@ -172,6 +274,7 @@ class _HomeState extends State<Home> {
         NavigationDestination(icon:Icon(Icons.receipt_long),label:'العمليات'),
         NavigationDestination(icon:Icon(Icons.wallet_outlined),label:'المحافظ'),
         NavigationDestination(icon:Icon(Icons.bar_chart),label:'التقارير'),
+        NavigationDestination(icon:Icon(Icons.event_note),label:'التخطيط'),
       ]),
     );
   }
