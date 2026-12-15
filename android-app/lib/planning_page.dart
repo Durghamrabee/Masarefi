@@ -3,17 +3,25 @@ import 'package:flutter/material.dart';
 import 'finance.dart';
 import 'planning.dart';
 
+IconData commitmentIcon(CommitmentKind kind)=>switch(kind){
+  CommitmentKind.subscription=>Icons.subscriptions_outlined,
+  CommitmentKind.payable=>Icons.arrow_upward,
+  CommitmentKind.receivable=>Icons.arrow_downward,
+  CommitmentKind.fee=>Icons.work_outline,
+};
+
 class CommitmentDialog extends StatefulWidget {
   final Commitment? old;
   final bool hasPayments;
-  const CommitmentDialog({super.key,this.old,this.hasPayments=false});
+  final CommitmentKind initial;
+  const CommitmentDialog({super.key,this.old,this.hasPayments=false,this.initial=CommitmentKind.payable});
   @override
   State<CommitmentDialog> createState()=>_CommitmentDialogState();
 }
 class _CommitmentDialogState extends State<CommitmentDialog>{
   late final name=TextEditingController(text:widget.old?.name??'');
   late final amount=TextEditingController(text:widget.old?.amount.toString()??'');
-  late CommitmentKind kind=widget.old?.kind??CommitmentKind.payable;
+  late CommitmentKind kind=widget.old?.kind??widget.initial;
   late Repeat repeat=widget.old?.repeat==Repeat.yearly?Repeat.yearly:Repeat.monthly;
   late String? due=widget.old?.due;
   String? error;
@@ -32,7 +40,7 @@ class _CommitmentDialogState extends State<CommitmentDialog>{
   Widget build(BuildContext context)=>AlertDialog(title:Text(widget.old==null?'التزام أو مستحق جديد':'تعديل الالتزام'),
     content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<CommitmentKind>(value:kind,items:CommitmentKind.values.map((k)=>
-        DropdownMenuItem(value:k,child:Text(commitmentLabel(k)))).toList(),
+        DropdownMenuItem(value:k,child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(commitmentIcon(k),size:20),const SizedBox(width:8),Text(commitmentLabel(k))]))).toList(),
         onChanged:widget.hasPayments?null:(v){if(v!=null)setState(()=>kind=v);}),
       TextField(controller:name,maxLength:80,decoration:const InputDecoration(labelText:'الاسم / المشروع')),
       TextField(controller:amount,enabled:!fixedSchedule,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
@@ -80,7 +88,6 @@ class _PaymentDialogState extends State<PaymentDialog>{
       DropdownButtonFormField<int>(value:wallet,items:widget.wallets.entries.map((w)=>
         DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),
         onChanged:(v){if(v!=null)setState(()=>wallet=v);}),
-      const Text('ستُسجل حركة واحدة في المحفظة؛ لا تسجلها مرة ثانية.'),
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
     ]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(onPressed:(){

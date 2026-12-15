@@ -23,6 +23,8 @@ class NativeTools {
   static Future<void> updateDueAlerts(String data)=>channel.invokeMethod<void>('dueAlerts',data);
   static Future<bool> secure()=>_bool('deviceSecure');
   static Future<bool> authenticate()=>_bool('authenticate');
+  static Future<bool> screenshotsAllowed()=>_bool('screenshotsAllowed');
+  static Future<bool> setScreenshotsAllowed(bool enabled)=>_bool('setScreenshotsAllowed',enabled);
   static Future<bool> lockEnabled()=>_bool('lockEnabled');
   static Future<bool> setLock(bool enabled)=>_bool('setLock',enabled);
   static Future<bool> _bool(String method,[Object? arg])async=>await channel.invokeMethod<bool>(method,arg)??false;

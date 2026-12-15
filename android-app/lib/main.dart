@@ -56,6 +56,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   List<Payment> payments=[];
   Map<String,String> settings={};
   int page = 0;
+  int planningSection=0;
+  bool screenshotsAllowed=true;
   bool locked=true,lockEnabled=false,authenticating=false;
   DateTime? backgroundAt;
   String? lockError;
@@ -75,6 +77,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Future<void> initialize() async{
     try{
       lockEnabled=await NativeTools.lockEnabled();
+      screenshotsAllowed=await NativeTools.screenshotsAllowed();
       if(!mounted)return;
       setState(()=>locked=lockEnabled);
       if(lockEnabled)await unlock();
@@ -116,6 +119,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(await NativeTools.setLock(enabled) && mounted)setState(()=>lockEnabled=enabled);
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تغيير القفل')));}
     finally{if(mounted)setState(()=>authenticating=false);}
+  }
+  Future<void> changeScreenshots(bool enabled)async{
+    if(busy)return;
+    setState(()=>busy=true);
+    try{
+      if(!await NativeTools.setScreenshotsAllowed(enabled))throw StateError('Privacy setting failed');
+      if(mounted)setState(()=>screenshotsAllowed=enabled);
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تغيير إعداد لقطات الشاشة')));}
+    finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> changeNotifications(bool enabled)async{
     if(busy)return;
@@ -373,9 +385,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     var q='';
     await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update){
       final results=<Widget>[];
-      void item(String title,String detail,int target){
+      void item(String title,String detail,int target,{int section=0}){
         if(!matchesSearch('$title $detail',q))return;
-        results.add(ListTile(title:Text(title),subtitle:Text(detail),onTap:(){Navigator.pop(ctx);setState(()=>page=target);}));
+        results.add(ListTile(title:Text(title),subtitle:Text(detail),onTap:(){Navigator.pop(ctx);setState((){page=target;if(target==4)planningSection=section;});}));
       }
       if(q.trim().isNotEmpty){
         for(final e in entries.where((e)=>!e.deleted)){
@@ -386,8 +398,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if(results.length>=80)break;
         }
         for(final w in wallets.entries)item(w.value,'محفظة',2);
-        for(final c in commitments)item(c.name,'${commitmentLabel(c.kind)} · ${money(c.amount)}',4);
-        for(final g in extras.goals)item(g.name,'هدف ادخار · ${money(g.target)}',4);
+        for(final c in commitments)item(c.name,'${commitmentLabel(c.kind)} · ${money(c.amount)}',4,section:commitmentSection(c.kind));
+        for(final g in extras.goals)item(g.name,'هدف ادخار · ${money(g.target)}',4,section:4);
         for(final t in extras.templates)item(t.name,'عملية متكررة · ${money(t.amount)}',1);
         for(final b in extras.budgets.entries)item(b.key,'ميزانية · ${money(b.value)}',3);
         for(final w in foreign.wallets)item(currencyNames[w.code]!,'عملة أجنبية · ${minorText(w.balance)}',2);
@@ -413,7 +425,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   void guide() {
     showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('دليل مصاريفي'),content:const SingleChildScrollView(child:Text(
-      '١. أضف محافظك وأرصدتها الافتتاحية مرة واحدة.\n\n٢. سجّل الإيداع والصرف؛ التحويل الداخلي لا يعد دخلاً أو صرفاً باستثناء العمولة.\n\n٣. سجّل الديون والاشتراكات ثم الدفعات من شاشة التخطيط لتجنب التكرار.\n\n٤. الادخار حجز محاسبي من الرصيد وليس تحويلاً بنكياً.\n\n٥. طابق الأرصدة شهرياً واعتمد المراجعة.\n\n٦. احتفظ بنسخة احتياطية مشفرة خارج الهاتف ولا تفقد كلمة مرورها.\n\n٧. إيقاف الاشتراك هنا لا يلغيه لدى مزود الخدمة.')),
+      '١. أضف محافظك وأرصدتها الافتتاحية مرة واحدة.\n\n٢. سجّل الإيداع والصرف؛ التحويل الداخلي لا يعد دخلاً أو صرفاً باستثناء العمولة.\n\n٣. سجّل الديون والاشتراكات ثم الدفعات من شاشة التخطيط لتجنب التكرار.\n\n٤. الادخار حجز محاسبي من الرصيد وليس تحويلاً بنكياً.\n\n٥. طابق الأرصدة شهرياً واعتمد المراجعة.\n\n٦. احتفظ بنسخة احتياطية مشفرة خارج الهاتف ولا تفقد كلمة مرورها.\n\n٧. إيقاف الاشتراك هنا لا يلغيه لدى مزود الخدمة.\n\n٨. أسعار الصرف يدوية؛ قيمة العملات الأجنبية لا تدخل المتاح بالدينار. صافي الثروة تقديري لا يحتسب الاشتراكات المستقبلية كديون.\n\n٩. استخدم وصف «نوع / مشروع» أو «تكلفة اسم المشروع» لتجميع صافي المشاريع.\n\n١٠. السماح بلقطات الشاشة قد يظهر السجل في الصور وتطبيقات التسجيل ومعاينة التطبيقات الأخيرة. يمكنك إيقافه من الخصوصية. لا تشارك بياناتك أو النسخ غير المشفرة.')),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
   }
   ExtraState get extras=>ExtraState.decode(settings['extras']);
@@ -496,7 +508,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final result=await showDialog<(String,int)>(context:context,builder:(_)=>const BudgetEditor());
     if(result!=null&&mounted)await mutate(()=>store!.saveExtras(extras.withBudget(result.$1,result.$2),settings['extras']));
   }
-  Widget savingCard(SavingGoal g)=>Card(child:ExpansionTile(title:Text(g.name),
+  Widget savingCard(SavingGoal g)=>Card(child:ExpansionTile(key:ValueKey('goal:${g.id}'),leading:Icon(Icons.savings_outlined,color:Theme.of(context).colorScheme.primary),title:Text(g.name),
     subtitle:Text('${money(g.saved)} / ${money(g.target)}'),
     children:[
       LinearProgressIndicator(value:(g.saved/g.target).clamp(0.0,1.0).toDouble()),
@@ -504,7 +516,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       Wrap(spacing:8,children:[
         TextButton(onPressed:busy?null:()=>editGoal(g),child:const Text('تعديل')),
         TextButton(onPressed:busy||g.saved!=0?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(true)),settings['extras'])),child:const Text('أرشفة')),
-        if(g.saved!=0)const Text('اسحب الحجز قبل الأرشفة أو الحذف'),
         TextButton(style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.error),
           onPressed:busy?null:()=>deleteGoal(g),child:const Text('حذف نهائي')),
         FilledButton(onPressed:busy?null:()=>moveSaving(g,false),child:const Text('ادخار')),
@@ -555,8 +566,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ]),
     ]),
   );
-  Future<void> addCommitment([Commitment? old]) async {
-    final c=await showDialog<Commitment>(context:context,builder:(_)=>CommitmentDialog(old:old,hasPayments:old!=null&&payments.any((p)=>p.commitment==old.id)));
+  Future<void> addCommitment([Commitment? old,CommitmentKind initial=CommitmentKind.payable]) async {
+    final c=await showDialog<Commitment>(context:context,builder:(_)=>CommitmentDialog(old:old,initial:initial,hasPayments:old!=null&&payments.any((p)=>p.commitment==old.id)));
     if(c!=null && mounted) await mutate(()=>old==null?store!.addCommitment(c):store!.editCommitment(old.id!,c));
   }
   bool stoppedCommitment(Commitment c)=>settings['stoppedCommitment:${c.id}']=='on';
@@ -605,11 +616,28 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))]));
     if(ok==true && mounted)await mutate(()=>store!.reversePayment(p.entry));
   }
+  int commitmentSection(CommitmentKind kind)=>switch(kind){
+    CommitmentKind.subscription=>1,CommitmentKind.payable||CommitmentKind.receivable=>2,CommitmentKind.fee=>3,
+  };
+  Widget sectionHeader(String title,IconData icon,VoidCallback add)=>ListTile(
+    contentPadding:EdgeInsets.zero,leading:Icon(icon,color:Theme.of(context).colorScheme.primary),
+    title:Text(title,style:Theme.of(context).textTheme.titleLarge),
+    trailing:IconButton.filledTonal(tooltip:'إضافة',onPressed:busy?null:add,icon:const Icon(Icons.add)));
+  List<Widget> commitmentGroup(CommitmentKind kind){
+    final group=commitments.where((c)=>c.kind==kind).toList();
+    final visible=group.where((c)=>!c.archived||stoppedCommitment(c)).toList();
+    final archive=group.where((c)=>c.archived&&!stoppedCommitment(c)).toList();
+    return [
+      if(visible.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('لا توجد سجلات')),
+      for(final c in visible)commitmentCard(c),
+      if(archive.isNotEmpty)ExpansionTile(leading:const Icon(Icons.archive_outlined),title:const Text('الأرشيف'),children:[for(final c in archive)commitmentCard(c)]),
+    ];
+  }
   Widget commitmentCard(Commitment c){
     final period=nextPeriod(c,payments);
     final left=period==null?0:remaining(c,payments,period);
     final history=payments.where((p)=>p.commitment==c.id && !p.deleted);
-    return Card(child:ExpansionTile(title:Text(c.name),subtitle:Text(
+    return Card(child:ExpansionTile(key:ValueKey('commitment:${c.id}'),leading:Icon(commitmentIcon(c.kind),color:Theme.of(context).colorScheme.primary),title:Text(c.name),subtitle:Text(
       '${commitmentLabel(c.kind)} · ${stoppedCommitment(c)?"متوقف":c.archived?"مؤرشف":period==null?"مسدد":money(left)}'),
       children:[
         ListTile(title:Text('القيمة الأصلية: ${money(c.amount)}'),subtitle:Text(period==null?'مكتمل':period.isEmpty?'بدون موعد':'الاستحقاق: $period')),
@@ -690,9 +718,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           if(page==5)...[
             Text('الأمان والنسخ الاحتياطي',style:Theme.of(context).textTheme.titleLarge),
             SwitchListTile(title:const Text('قفل بالبصمة أو رمز الهاتف'),subtitle:const Text('يُقفل بعد 30 ثانية في الخلفية'),value:lockEnabled,onChanged:busy||authenticating?null:changeLock),
-            SwitchListTile(title:const Text('تذكير يومي على الهاتف'),subtitle:const Text('نحو التاسعة صباحاً؛ تنبيهات قبل الاستحقاق بثلاثة أيام وفي يومه، وقد يؤخرها النظام'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
+            SwitchListTile(secondary:const Icon(Icons.notifications_outlined),title:const Text('التنبيهات المالية'),value:settings['notifications']=='on',onChanged:busy?null:changeNotifications),
             ListTile(leading:const Icon(Icons.enhanced_encryption),title:const Text('تصدير نسخة مشفرة بكلمة مرور'),
-              subtitle:const Text('يمكن اختيار Google Drive إذا كان مثبتاً. لا ترفع كلمة المرور مع الملف.'),
               onTap:busy?null:()=>backup(false,encrypted:true)),
             ListTile(leading:const Icon(Icons.cloud_upload_outlined),title:const Text('إعداد النسخ المشفر التلقائي'),
               subtitle:Text(autoStatus.isEmpty?'اختر ملفاً في Google Drive إن كان يدعم الكتابة المستمرة، أو مكاناً محلياً.':autoStatus),
@@ -700,13 +727,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             TextButton(onPressed:busy?null:()=>configureAutoBackup(false),child:const Text('إيقاف النسخ التلقائي')),
             ListTile(leading:const Icon(Icons.save_alt),title:const Text('تصدير نسخة غير مشفرة'),onTap:busy?null:()=>backup(false)),
             ListTile(leading:const Icon(Icons.restore),title:const Text('استعادة نسخة عادية أو مشفرة'),onTap:busy?null:()=>backup(true)),
-            const Text('الملف العادي غير مشفر؛ الملف المشفر يتطلب كلمة المرور نفسها للاستعادة. حذف التطبيق قد يحذف السجل.'),
             ListTile(leading:const Icon(Icons.move_to_inbox),title:const Text('ترحيل الأرصدة من البوت V5'),onTap:busy?null:importV5),
             ListTile(leading:const Icon(Icons.fact_check_outlined),title:const Text('فحص سلامة السجل'),onTap:busy?null:checkLedger),
             ListTile(leading:const Icon(Icons.history),title:const Text('سجل التدقيق'),onTap:busy?null:showAudit),
             ListTile(leading:const Icon(Icons.help_outline),title:const Text('دليل الاستخدام'),onTap:guide),
             ListTile(leading:const Icon(Icons.dashboard_customize),title:const Text('ترتيب الصفحة الرئيسية'),onTap:busy?null:dashboardSettings),
             const Divider(),Text('المظهر والخصوصية',style:Theme.of(context).textTheme.titleLarge),
+            SwitchListTile(secondary:const Icon(Icons.screenshot),title:const Text('السماح بلقطات الشاشة'),value:screenshotsAllowed,onChanged:busy?null:changeScreenshots),
             ListTile(title:const Text('المظهر'),trailing:DropdownButton<ThemeMode>(value:appearance.value.$1,items:const [
               DropdownMenuItem(value:ThemeMode.system,child:Text('النظام')),
               DropdownMenuItem(value:ThemeMode.light,child:Text('فاتح')),
@@ -716,7 +743,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ChoiceChip(label:CircleAvatar(radius:11,backgroundColor:Color(c)),selected:appearance.value.$2==Color(c),
                 onSelected:busy?null:(_)=>mutate(()=>store!.setSetting('seed',c.toString())))]),
             SwitchListTile(title:const Text('عرض الرصيد في أداة الشاشة الرئيسية'),
-              subtitle:const Text('اختياري؛ قد يراه من ينظر إلى هاتفك. أضف أداة مصاريفي من شاشة Android الرئيسية.'),
               value:settings['widgetBalance']=='on',onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('widgetBalance',v?'on':'off'))),
           ],
           if(page==0)...[
@@ -729,7 +755,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               if(section=='daily')summary('ميزانية يومية لـ 30 يوم',plan.daily,Icons.today),
               if(section=='alerts'&&(alerts.isNotEmpty||plan.available<0||spendingAlert))
                 Card(child:ListTile(leading:const Icon(Icons.notifications_active),title:Text('${alerts.length} استحقاق قريب أو متأخر'),
-                  subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),onTap:()=>setState(()=>page=4))),
+                  subtitle:Text(plan.available<0?'عجز في المتاح للصرف':'راجع التقويم المالي'),onTap:()=>setState((){page=4;planningSection=0;}))),
               if(section=='actions')...[
                 Row(children:[
                   Expanded(child:FilledButton.icon(onPressed:busy?null:()=>edit(),icon:const Icon(Icons.remove),label:const Text('صرف'))),
@@ -753,8 +779,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ],
           ],
           if (page == 1) ...[
-            Text('العمليات المتكررة (تسجيل بتأكيدك)',style:Theme.of(context).textTheme.titleMedium),
-            if(extras.templates.isEmpty)const Text('احفظ حركة من قائمتها لإعادة استخدامها.'),
+            Text('العمليات المتكررة',style:Theme.of(context).textTheme.titleMedium),
             for(final t in extras.templates)ListTile(title:Text(t.name),subtitle:Text(money(t.amount)),
               onTap:busy?null:()=>postTemplate(t),trailing:IconButton(icon:const Icon(Icons.delete_outline),tooltip:'حذف القالب',
                 onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withoutTemplate(t.id),settings['extras'])))),
@@ -785,7 +810,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'opening'),child:const Text('إدخال رصيد افتتاحي')),
             OutlinedButton(onPressed:busy?null:()=>edit(null,EntryKind.income,'adjustment'),child:const Text('تسوية الرصيد بالفرق (+ أو −)')),
             const Divider(),Text('العملات الأجنبية',style:Theme.of(context).textTheme.titleLarge),
-            const Text('أسعار الصرف تدخل يدوياً. قيمة العملات لا تدخل المتاح بالدينار قبل تحويلها فعلياً؛ سجل الصرف الأجنبي منفصل.'),
             if(foreign.wallets.length<currencyNames.length)OutlinedButton.icon(onPressed:busy?null:()=>editForeign('new'),icon:const Icon(Icons.add),label:const Text('إضافة عملة')),
             for(final w in foreign.wallets)Card(child:ExpansionTile(
               title:Text(currencyNames[w.code]!),subtitle:Text('${minorText(w.balance)} · تقييم ${money(w.value)}'),
@@ -803,7 +827,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 subtitle:Text('${x["day"]} · ${money(x["dinars"] as int)} · عمولة ${money(x["fee"] as int)}'),
                 trailing:x['reversed']==true?const Text('ملغاة'):TextButton(onPressed:busy?null:()=>reverseExchange(x['entry'] as int),child:const Text('إلغاء'))),
             ]),
-            const Text('التحويل يسجل حركة داخلية فقط، من الكاش إلى المحفظة أو بالعكس. لا ينفذ تحويلاً بنكياً فعلياً.'),
             OutlinedButton.icon(onPressed:busy ? null : addWallet, icon:const Icon(Icons.add),label:const Text('محفظة جديدة')),
             FilledButton.icon(onPressed:busy || activeWallets.length < 2 ? null : () => edit(null,EntryKind.transfer),
               icon:const Icon(Icons.swap_horiz),label:const Text('تحويل بين المحافظ')),
@@ -819,7 +842,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               for(final year in ({...active.map((e)=>e.day.substring(0,4))}.toList()..sort((a,b)=>b.compareTo(a))))
                 ListTile(title:Text(year),subtitle:Text('دخل ${money(totalFor(entries,EntryKind.income,year))} · صرف ${money(totalFor(entries,EntryKind.expense,year))}'),
                   trailing:Text(money(totalFor(entries,EntryKind.income,year)-totalFor(entries,EntryKind.expense,year)))),
-              const Text('الإجماليات حسب الحركات المسجلة فقط؛ السنة الجارية قد تكون جزئية.'),
+              if(active.any((e)=>e.day.startsWith(today.substring(0,4))))const Text('السنة الحالية حتى اليوم'),
             ]),
             Text('الصرف حسب التصنيف',style:Theme.of(context).textTheme.titleLarge),
             ...sorted.map((e)=>ListTile(leading:categoryBadge(categoryStyles[e.key]),title:Text(e.key),trailing:Text(money(e.value)),
@@ -841,7 +864,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             if(prev>0)Text('التغير: ${((week-prev)*100/prev).toStringAsFixed(1)}%'),
             if(spendingAlert)const Text('تنبيه: زيادة الصرف 25% أو أكثر.'),
             const Divider(),Text('صافي المشاريع',style:Theme.of(context).textTheme.titleLarge),
-            const Text('اكتب نفس وصف المشروع بصيغة نوع / مشروع للدخل والصرف، أو تكلفة اسم المشروع للصرف.'),
             for(final j in jobs.entries)ListTile(title:Text(j.key),
               subtitle:Text('دخل ${money(j.value[0])} · تكاليف ${money(j.value[1])}'),trailing:Text(money(j.value[0]-j.value[1]))),
             const Divider(),ListTile(title:const Text('توزيع الدخل (اقتراح)'),trailing:const Icon(Icons.edit),onTap:busy?null:changeAllocation),
@@ -851,10 +873,26 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               totalFor(entries,EntryKind.income,month),allocations)[item.$2]))),
           ],
           if(page==4)...[
-            FilledButton.icon(onPressed:busy?null:addCommitment,icon:const Icon(Icons.add),label:const Text('دين / اشتراك / مستحق جديد')),
-            for(final c in commitments.where((c)=>!c.archived||stoppedCommitment(c))) commitmentCard(c),
-            if(commitments.any((c)=>c.archived&&!stoppedCommitment(c)))ExpansionTile(title:const Text('أرشيف الالتزامات'),children:[for(final c in commitments.where((c)=>c.archived&&!stoppedCommitment(c)))commitmentCard(c)]),
-            if(commitments.isEmpty)const Text('لا توجد التزامات مسجلة.'),
+            Wrap(spacing:8,runSpacing:6,children:[
+              for(final item in const [(0,'نظرة عامة',Icons.dashboard_outlined),(1,'الاشتراكات',Icons.subscriptions_outlined),(2,'الديون',Icons.handshake_outlined),(3,'المستحقات',Icons.work_outline),(4,'الادخار',Icons.savings_outlined)])
+                ChoiceChip(avatar:Icon(item.$3,size:20),label:Text(item.$2),selected:planningSection==item.$1,
+                  onSelected:(_)=>setState(()=>planningSection=item.$1)),
+            ]),
+            if(planningSection==1)...[
+              sectionHeader('الاشتراكات',Icons.subscriptions_outlined,()=>addCommitment(null,CommitmentKind.subscription)),
+              ...commitmentGroup(CommitmentKind.subscription),
+            ],
+            if(planningSection==2)...[
+              sectionHeader('الديون التي عليّ',Icons.arrow_upward,()=>addCommitment(null,CommitmentKind.payable)),
+              ...commitmentGroup(CommitmentKind.payable),
+              sectionHeader('الديون التي لي',Icons.arrow_downward,()=>addCommitment(null,CommitmentKind.receivable)),
+              ...commitmentGroup(CommitmentKind.receivable),
+            ],
+            if(planningSection==3)...[
+              sectionHeader('مستحقات العمل',Icons.work_outline,()=>addCommitment(null,CommitmentKind.fee)),
+              ...commitmentGroup(CommitmentKind.fee),
+            ],
+            if(planningSection==0)...[
             const Divider(),Text('خطة الثلاثين يوماً',style:Theme.of(context).textTheme.titleLarge),
             summary('الالتزامات المستحقة',plan.outstanding,Icons.event_note),
             summary('حجز الادخار',reserve,Icons.savings),
@@ -863,13 +901,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             if(plan.available<0)Text('عجز بمبلغ ${money(-plan.available)}'),
             SwitchListTile(title:const Text('احتساب الديون بلا موعد'),value:settings['undated']!='off',
               onChanged:busy?null:(v)=>mutate(()=>store!.setSetting('undated',v?'on':'off'))),
-            ListTile(title:const Text('تعديل الحجز الإضافي (القديم)'),trailing:Text(money(manualReserve)),onTap:busy?null:()=>changeReserve('reserve','حجز الادخار')),
+            ],
+            if(planningSection==4)...[
+            ListTile(title:const Text('الحجز الإضافي'),trailing:Text(money(manualReserve)),onTap:busy?null:()=>changeReserve('reserve','حجز الادخار')),
             ListTile(title:const Text('هدف التوفير'),trailing:Text(money(goal)),onTap:busy?null:()=>changeReserve('goal','هدف التوفير')),
             if(goal>0)...[
               LinearProgressIndicator(value:(manualReserve/goal).clamp(0.0,1.0).toDouble()),
               Text('تم حجز ${(manualReserve/goal*100).toStringAsFixed(1)}% من الهدف (حجز محاسبي لا حركة نقدية).'),
             ],
-            const Divider(),ListTile(title:const Text('أهداف الادخار المتعددة'),trailing:const Icon(Icons.add),onTap:busy?null:()=>editGoal()),
+            sectionHeader('أهداف الادخار',Icons.savings_outlined,()=>editGoal()),
             for(final g in extras.goals.where((g)=>!g.archived))savingCard(g),
             if(extras.goals.any((g)=>g.archived))ExpansionTile(title:const Text('أرشيف أهداف الادخار'),children:[
               for(final g in extras.goals.where((g)=>g.archived))ListTile(title:Text(g.name),trailing:Wrap(children:[
@@ -878,7 +918,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   onPressed:busy?null:()=>deleteGoal(g),child:const Text('حذف نهائي')),
               ])),
             ]),
-            const Text('حجز الادخار لا ينقل المال فعلياً؛ لا تكرر نفس المبلغ في الحجز القديم.'),
+            ],
+            if(planningSection==0)...[
             Simulator(available:plan.available,balance:balance),
             const InstallmentCalculator(),
             const Divider(),ListTile(title:const Text('الأصول غير النقدية'),trailing:const Icon(Icons.add),onTap:busy?null:editAsset),
@@ -890,7 +931,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 .fold<int>(0,(s,c)=>s+remaining(c,payments,periodAt(c,0))),Icons.account_balance),
             ListTile(title:const Text('مؤشر السيولة'),subtitle:Text(plan.available<0?'عجز بعد الالتزامات والحجز':
               plan.daily==0?'المتاح محدود':'المتاح موجب بعد الالتزامات والحجز'),trailing:Text(money(plan.available))),
-            const Text('مؤشر وصفي وليس تقييماً ائتمانياً. لا تُحتسب الاشتراكات المستقبلية كدين في صافي الثروة.'),
             Text('مصروفات متكررة في آخر 90 يوماً',style:Theme.of(context).textTheme.titleMedium),
             for(final item in repeatedExpenses(entries,offsetDay(today,-89),today))ListTile(title:Text(item.$1),
               subtitle:Text('${item.$3} أيام منفصلة'),trailing:Text(money(item.$2))),
@@ -905,10 +945,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             const Divider(),Text('التنبيهات داخل التطبيق',style:Theme.of(context).textTheme.titleLarge),
             for(final d in alerts)ListTile(leading:const Icon(Icons.notifications),title:Text(d.commitment.name),
               subtitle:Text(d.period),trailing:Text(money(d.amount))),
-            if(alerts.isEmpty)const Text('ماكو استحقاقات مؤرخة خلال 3 أيام أو متأخرة.'),
-            if(plan.available<0)const Text('الرصيد لا يكفي لتغطية الالتزامات والحجز.'),
+            if(alerts.isEmpty)const Text('لا توجد تنبيهات'),
             if(spendingAlert)const Text('صرفك زاد 25% أو أكثر مقارنة بالأسبوع السابق.'),
-
+            ],
           ],
         ])),
       bottomNavigationBar: NavigationBar(selectedIndex:page==5?0:page,onDestinationSelected:(n)=>setState(()=>page=n),destinations:const [

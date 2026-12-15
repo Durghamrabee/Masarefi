@@ -16,6 +16,11 @@ void main(){
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('migrate plaintext ledger into encrypted SQLCipher and restore backup',(tester)async{
     // This test intentionally runs only on the dedicated clean CI emulator.
+    expect(await NativeTools.screenshotsAllowed(),true);
+    expect(await NativeTools.setScreenshotsAllowed(false),true);
+    expect(await NativeTools.screenshotsAllowed(),false);
+    expect(await NativeTools.setScreenshotsAllowed(true),true);
+    expect(await NativeTools.screenshotsAllowed(),true);
     final root=await getDatabasesPath();
     final old=p.join(root,'masarefi.db');
     final encrypted=p.join(root,'masarefi-encrypted.db');

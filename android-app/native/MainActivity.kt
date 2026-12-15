@@ -31,10 +31,18 @@ class MainActivity : FlutterActivity() {
     private val prefs get() = getSharedPreferences("masarefi_security", Context.MODE_PRIVATE)
     private val keyguard get() = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
 
+    private fun applyScreenshotPreference() {
+        if (prefs.getBoolean("screenshotsAllowed", true)) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         quickAction = intent?.getStringExtra("quick_action")
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        applyScreenshotPreference()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.durghamrabee.masarefi/tools")
             .setMethodCallHandler { call, result ->
                 if (pending != null) {
@@ -62,6 +70,13 @@ class MainActivity : FlutterActivity() {
                         result.success(DeviceSecrets.databaseKey(this, call.arguments == true))
                     } catch (e: Exception) { result.error("KEY", "Database key unavailable", null) }
                     "deviceSecure" -> result.success(keyguard.isDeviceSecure)
+                    "screenshotsAllowed" -> result.success(prefs.getBoolean("screenshotsAllowed", true))
+                    "setScreenshotsAllowed" -> {
+                        val enabled = call.arguments == true
+                        val saved = prefs.edit().putBoolean("screenshotsAllowed", enabled).commit()
+                        if (saved) applyScreenshotPreference()
+                        result.success(saved)
+                    }
                     "lockEnabled" -> result.success(prefs.getBoolean("lock", false))
                     "setLock" -> {
                         val enabled = call.arguments == true
