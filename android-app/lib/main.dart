@@ -12,6 +12,7 @@ import 'foreign.dart';
 import 'foreign_page.dart';
 import 'safety.dart';
 import 'review.dart';
+import 'category_style.dart';
 import 'dart:convert';
 
 final appearance=ValueNotifier<(ThemeMode,Color)>((ThemeMode.system,const Color(0xff08473b)));
@@ -249,7 +250,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final p=await store!.payments();
     final s=await store!.settings();
     if (mounted) {
-      setState(() { wallets = w; archivedWallets=archived; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
+      setState(() { wallets = w; archivedWallets=archived; if(filterWallet!=null&&!w.containsKey(filterWallet))filterWallet=null; entries = e; commitments=c; payments=p; settings=s; loading = false; error = null; });
       final theme=ThemeMode.values.where((x)=>x.name==s['theme']).firstOrNull??ThemeMode.system;
       final seed=int.tryParse(s['seed']??'')??0xff08473b;
       appearance.value=(theme,Color(seed));
@@ -281,7 +282,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أعد تفعيل المحفظة أولاً لتعديل الحركة')));return;
     }
     final e = await showDialog<Entry>(context: context,
-      builder: (_) => EntryDialog(wallets: sortedActiveWallets, old: old, initial: initial,purpose:purpose));
+      builder: (_) => EntryDialog(wallets: sortedActiveWallets, old: old, initial: initial,purpose:purpose,categories:categoryStyles.keys.toList()));
     if (e != null && mounted) await saveChecked(e);
   }
   Future<void> saveChecked(Entry e)async{
@@ -331,6 +332,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         content:SingleChildScrollView(child:Text(issues.isEmpty?'لم تظهر مشاكل في الفحوص المنفذة.':issues.join('\n\n'))),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فحص قاعدة البيانات')));}
+  }
+  Map<String,CategoryStyle> get categoryStyles=>decodeCategoryStyles(settings['categoryStyles']);
+  Future<void> editCategory([String? current])async{
+    final styles=categoryStyles;
+    final result=await showDialog<CategoryStyle>(context:context,builder:(_)=>CategoryStyleDialog(old:current==null?null:styles[current]));
+    if(result==null||!mounted)return;
+    styles[result.name]=result;
+    await mutate(()=>store!.setSetting('categoryStyles',encodeCategoryStyles(styles)));
+  }
+  Future<void> removeCategory(String name)async{
+    if(!await confirm('حذف تخصيص التصنيف','تُحذف الأيقونة واللون فقط؛ تبقى جميع الحركات والتصنيفات المحاسبية السابقة.'))return;
+    final styles=categoryStyles..remove(name);
+    if(mounted)await mutate(()=>store!.setSetting('categoryStyles',encodeCategoryStyles(styles)));
   }
   Set<int> favorites(String key)=>((settings[key]??'').split(',').map(int.tryParse).whereType<int>()).toSet();
   Future<void> toggleFavorite(String key,int id)async{
@@ -437,7 +451,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   Future<void> postTemplate(Recurring t)async{
     if(busy || !activeWallets.containsKey(t.wallet))return;
-    final entry=await showDialog<Entry>(context:context,builder:(_)=>EntryDialog(wallets:activeWallets,old:t.entry(baghdadToday()),initial:t.kind));
+    final entry=await showDialog<Entry>(context:context,builder:(_)=>EntryDialog(wallets:sortedActiveWallets,old:t.entry(baghdadToday()),initial:t.kind,categories:categoryStyles.keys.toList()));
     if(entry!=null&&mounted)await saveChecked(entry);
   }
   Future<void> receipt(Entry e)async{
@@ -808,12 +822,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               const Text('الإجماليات حسب الحركات المسجلة فقط؛ السنة الجارية قد تكون جزئية.'),
             ]),
             Text('الصرف حسب التصنيف',style:Theme.of(context).textTheme.titleLarge),
-            ...sorted.map((e)=>ListTile(title:Text(e.key),trailing:Text(money(e.value)),
+            ...sorted.map((e)=>ListTile(leading:categoryBadge(categoryStyles[e.key]),title:Text(e.key),trailing:Text(money(e.value)),
               subtitle:LinearProgressIndicator(value:e.value/totalFor(entries,EntryKind.expense,month)))),
             Wrap(spacing:8,children:[
               OutlinedButton.icon(onPressed:busy?null:()=>exportReport('pdf'),icon:const Icon(Icons.picture_as_pdf),label:const Text('تقرير PDF')),
               OutlinedButton.icon(onPressed:busy?null:()=>exportReport('xlsx'),icon:const Icon(Icons.table_chart),label:const Text('جدول Excel')),
             ]),
+            const Divider(),ListTile(title:const Text('التصنيفات المخصصة'),trailing:const Icon(Icons.add),onTap:busy?null:()=>editCategory()),
+            for(final c in categoryStyles.values)ListTile(leading:categoryBadge(c),title:Text(c.name),
+              onTap:busy?null:()=>editCategory(c.name),trailing:IconButton(tooltip:'حذف التخصيص',onPressed:busy?null:()=>removeCategory(c.name),icon:const Icon(Icons.delete_outline))),
             const Divider(),ListTile(title:const Text('ميزانيات التصنيفات الشهرية'),trailing:const Icon(Icons.add),onTap:busy?null:editBudget),
             for(final budget in extras.budgets.entries)ListTile(title:Text(budget.key),
               subtitle:LinearProgressIndicator(value:((categories[budget.key]??0)/budget.value).clamp(0.0,1.0).toDouble()),
@@ -910,7 +927,8 @@ class EntryDialog extends StatefulWidget {
   final Entry? old;
   final EntryKind initial;
   final String purpose;
-  const EntryDialog({super.key,required this.wallets,this.old,required this.initial,this.purpose='normal'});
+  final List<String> categories;
+  const EntryDialog({super.key,required this.wallets,this.old,required this.initial,this.purpose='normal',this.categories=const []});
   @override
   State<EntryDialog> createState()=>_EntryDialogState();
 }
@@ -961,7 +979,12 @@ class _EntryDialogState extends State<EntryDialog> {
       TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ بالدينار')),
       TextField(controller:description,maxLength:100,decoration:const InputDecoration(labelText:'السبب أو الوصف')),
       if(kind==EntryKind.transfer)TextField(controller:fee,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عمولة التحويل بالدينار')),
-      if(kind!=EntryKind.transfer&&purpose=='normal')TextField(controller:category,decoration:const InputDecoration(labelText:'التصنيف (اختياري)')),
+      if(kind!=EntryKind.transfer&&purpose=='normal')...[
+        TextField(controller:category,decoration:const InputDecoration(labelText:'التصنيف (اختياري)')),
+        if(widget.categories.isNotEmpty)Wrap(spacing:5,children:[
+          for(final name in widget.categories)ActionChip(label:Text(name),onPressed:()=>setState(()=>category.text=name)),
+        ]),
+      ],
       DropdownButtonFormField<int>(value:wallet,decoration:const InputDecoration(labelText:'المحفظة'),
         items:widget.wallets.entries.map((w)=>DropdownMenuItem(value:w.key,child:Text(w.value))).toList(),
         onChanged:(w){if(w!=null)setState((){wallet=w;if(destination==w)destination=null;});}),

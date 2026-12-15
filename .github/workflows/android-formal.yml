@@ -1,0 +1,29 @@
+
+name: Masarefi formal rules
+on:
+  push:
+    branches: [android-app]
+    paths:
+      - 'android-app/formal/**'
+      - '.github/workflows/android-formal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android-app/formal
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check proofs
+        run: |
+          lean --version
+          lean Finance.lean
+          if grep -E '\b(sorry|admit|axiom)\b' Finance.lean; then exit 1; fi
