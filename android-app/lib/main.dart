@@ -419,7 +419,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       Wrap(spacing:8,children:[
         TextButton(onPressed:busy?null:()=>editGoal(g),child:const Text('تعديل')),
         TextButton(onPressed:busy||g.saved!=0?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(true)),settings['extras'])),child:const Text('أرشفة')),
-        if(g.saved!=0)const Text('اسحب الحجز قبل الأرشفة'),
+        if(g.saved!=0)const Text('اسحب الحجز قبل الأرشفة أو الحذف'),
+        TextButton(style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.error),
+          onPressed:busy?null:()=>deleteGoal(g),child:const Text('حذف نهائي')),
         FilledButton(onPressed:busy?null:()=>moveSaving(g,false),child:const Text('ادخار')),
         OutlinedButton(onPressed:busy||g.saved==0?null:()=>moveSaving(g,true),child:const Text('سحب')),
       ]),
@@ -455,6 +457,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
       Text('${e.kind == EntryKind.expense ? "−" : e.kind == EntryKind.income ? "+" : ""}${money(e.amount)}'),
       if(isExchangeEntry(e.id)) const Tooltip(message:'حركة مرتبطة بصرف عملة',child:Icon(Icons.currency_exchange))
+      else if(historicPayment(e.id)!=null) const Tooltip(message:'دفعة سابقة محفوظة بعد حذف الالتزام',child:Icon(Icons.history))
       else if(payments.any((p)=>p.entry==e.id)) const Tooltip(message:'دفعة مرتبطة بالتزام',child:Icon(Icons.link))
       else PopupMenuButton<String>(enabled: !busy, onSelected: (v) {
         if (v == 'edit') { edit(e); } else if(v=='template'){templateFrom(e);} else if(v=='receipt'){receipt(e);} else { toggle(e); }
@@ -470,9 +473,30 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final c=await showDialog<Commitment>(context:context,builder:(_)=>CommitmentDialog(old:old,hasPayments:old!=null&&payments.any((p)=>p.commitment==old.id)));
     if(c!=null && mounted) await mutate(()=>old==null?store!.addCommitment(c):store!.editCommitment(old.id!,c));
   }
-  Future<void> toggleCommitment(Commitment c)async{
-    if(!c.archived&&!await confirm('نقل الالتزام إلى الأرشيف','يتوقف احتساب الالتزام في الخطة والتنبيهات، لكن جميع الدفعات السابقة تبقى مسجلة.'))return;
-    if(mounted)await mutate(()=>store!.archiveCommitment(c.id!,!c.archived));
+  bool stoppedCommitment(Commitment c)=>settings['stoppedCommitment:${c.id}']=='on';
+  Future<void> changeCommitmentState(Commitment c,String state)async{
+    if(state=='stopped'&&!await confirm('إيقاف الاشتراك','يتوقف احتسابه في الخطة والتنبيهات داخل التطبيق، ولا يلغي التجديد عند مزود الخدمة.'))return;
+    if(state=='archived'&&!await confirm('نقل الالتزام إلى الأرشيف','يختفي من القائمة الرئيسية ويتوقف احتسابه في الخطة والتنبيهات. تبقى الدفعات السابقة محفوظة.'))return;
+    if(state=='active'&&c.archived&&!await confirm('إعادة تفعيل الالتزام','قد تظهر استحقاقات سابقة غير مسددة. راجع موعد الاستحقاق.'))return;
+    if(mounted)await mutate(()=>store!.setCommitmentState(c.id!,state));
+  }
+  Future<void> deleteCommitment(Commitment c)async{
+    final name=commitmentLabel(c.kind);
+    if(!await confirm('حذف نهائي: ${c.name}','سيُحذف $name من القائمة والأرشيف ولن يمكن استعادته من داخل التطبيق. تُحفظ الدفعات السابقة وأثرها في الرصيد وسجل التدقيق. هذا لا يلغي اشتراكاً لدى مزود الخدمة أو يسقط ديناً حقيقياً.'))return;
+    if(mounted)await mutate(()=>store!.deleteCommitment(c.id!));
+  }
+  Future<void> deleteGoal(SavingGoal g)async{
+    if(g.saved!=0){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اسحب المبلغ المحجوز من الهدف أولاً قبل حذفه')));
+      return;
+    }
+    if(!await confirm('حذف هدف الادخار نهائياً','سيُحذف هدف «${g.name}» من القائمة والأرشيف. يبقى أثره في سجل التدقيق ولن يتغير رصيد المحافظ.'))return;
+    if(mounted)await mutate(()=>store!.deleteSavingGoal(g.id,settings['extras']));
+  }
+  Map? historicPayment(int? id){
+    if(id==null)return null;
+    final raw=settings['historicPayment:$id'];
+    return raw==null?null:jsonDecode(raw) as Map;
   }
   Future<void> payCommitment(Commitment c,String period) async{
     if(activeWallets.isEmpty)return;
@@ -500,7 +524,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final left=period==null?0:remaining(c,payments,period);
     final history=payments.where((p)=>p.commitment==c.id && !p.deleted);
     return Card(child:ExpansionTile(title:Text(c.name),subtitle:Text(
-      '${commitmentLabel(c.kind)} · ${c.archived?"متوقف":period==null?"مسدد":money(left)}'),
+      '${commitmentLabel(c.kind)} · ${stoppedCommitment(c)?"متوقف":c.archived?"مؤرشف":period==null?"مسدد":money(left)}'),
       children:[
         ListTile(title:Text('القيمة الأصلية: ${money(c.amount)}'),subtitle:Text(period==null?'مكتمل':period.isEmpty?'بدون موعد':'الاستحقاق: $period')),
         if(c.kind==CommitmentKind.subscription) ListTile(title:Text('التكرار: ${c.repeat==Repeat.monthly?"شهري":"سنوي"}')),
@@ -508,8 +532,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         for(final p in history) ListTile(title:Text('دفعة ${money(p.amount)}'),subtitle:Text(p.period.isEmpty?'بدون موعد':p.period),
           trailing:TextButton(onPressed:busy?null:()=>reverse(p),child:const Text('إلغاء الدفعة'))),
         if(!c.archived)TextButton(onPressed:busy?null:()=>addCommitment(c),child:const Text('تعديل الالتزام')),
-        TextButton(onPressed:busy?null:()=>toggleCommitment(c),
-          child:Text(c.archived?'استعادة الالتزام':'نقل إلى الأرشيف')),
+        if(c.kind==CommitmentKind.subscription&&!c.archived)
+          OutlinedButton(onPressed:busy?null:()=>changeCommitmentState(c,'stopped'),child:const Text('إيقاف الاشتراك')),
+        if(c.archived)TextButton(onPressed:busy?null:()=>changeCommitmentState(c,'active'),
+          child:Text(stoppedCommitment(c)?'إعادة تفعيل الاشتراك':'استعادة الالتزام')),
+        if(!c.archived||stoppedCommitment(c))TextButton(onPressed:busy?null:()=>changeCommitmentState(c,'archived'),
+          child:const Text('نقل إلى الأرشيف')),
+        TextButton(style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.error),
+          onPressed:busy?null:()=>deleteCommitment(c),child:const Text('حذف نهائي')),
       ]));
   }
   Widget summary(String label, int value, IconData icon) => Card(child: ListTile(
@@ -533,7 +563,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final upcoming=dues(commitments,payments,dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:29))));
     final alertUntil=dateKey(DateTime.parse(today+'T00:00:00Z').add(const Duration(days:3)));
     final alerts=upcoming.where((d)=>d.period.isNotEmpty&&d.period.compareTo(alertUntil)<=0).toList();
-    final excluded=payments.map((p)=>p.entry).toSet();
+    final excluded={...payments.map((p)=>p.entry),...settings.keys.where((k)=>k.startsWith('historicPayment:')).map((k)=>int.parse(k.substring('historicPayment:'.length)))};
     final week=expenseBetween(entries,offsetDay(today,-6),today,exclude:excluded);
     final prev=expenseBetween(entries,offsetDay(today,-13),offsetDay(today,-7),exclude:excluded);
     final spendingAlert=prev>0 && week*100>=prev*125 &&
@@ -551,9 +581,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(e.kind==EntryKind.transfer||e.purpose!='normal')continue;
       final linked=payments.where((p)=>p.entry==e.id).firstOrNull;
       final fee=linked==null?null:commitments.where((c)=>c.id==linked.commitment&&c.kind==CommitmentKind.fee).firstOrNull;
-      if(linked!=null && fee==null)continue;
+      final historic=historicPayment(e.id);
+      if((linked!=null&&fee==null)||(historic!=null&&historic['kind']!='fee'))continue;
       final description=e.description.trim();
-      final key=fee?.name??(description.startsWith('تكلفة ')?description.substring(6).trim():description.contains(' / ')?description:null);
+      final key=fee?.name??(historic?['name'] as String?)??(description.startsWith('تكلفة ')?description.substring(6).trim():description.contains(' / ')?description:null);
       if(key==null||key.isEmpty)continue;
       final pair=jobs.putIfAbsent(key,()=>[0,0]);
       pair[e.kind==EntryKind.income?0:1]+=e.amount;
@@ -713,8 +744,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
           if(page==4)...[
             FilledButton.icon(onPressed:busy?null:addCommitment,icon:const Icon(Icons.add),label:const Text('دين / اشتراك / مستحق جديد')),
-            for(final c in commitments.where((c)=>!c.archived)) commitmentCard(c),
-            if(commitments.any((c)=>c.archived))ExpansionTile(title:const Text('أرشيف الالتزامات'),children:[for(final c in commitments.where((c)=>c.archived))commitmentCard(c)]),
+            for(final c in commitments.where((c)=>!c.archived||stoppedCommitment(c))) commitmentCard(c),
+            if(commitments.any((c)=>c.archived&&!stoppedCommitment(c)))ExpansionTile(title:const Text('أرشيف الالتزامات'),children:[for(final c in commitments.where((c)=>c.archived&&!stoppedCommitment(c)))commitmentCard(c)]),
             if(commitments.isEmpty)const Text('لا توجد التزامات مسجلة.'),
             const Divider(),Text('خطة الثلاثين يوماً',style:Theme.of(context).textTheme.titleLarge),
             summary('الالتزامات المستحقة',plan.outstanding,Icons.event_note),
@@ -733,7 +764,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             const Divider(),ListTile(title:const Text('أهداف الادخار المتعددة'),trailing:const Icon(Icons.add),onTap:busy?null:()=>editGoal()),
             for(final g in extras.goals.where((g)=>!g.archived))savingCard(g),
             if(extras.goals.any((g)=>g.archived))ExpansionTile(title:const Text('أرشيف أهداف الادخار'),children:[
-              for(final g in extras.goals.where((g)=>g.archived))ListTile(title:Text(g.name),trailing:TextButton(onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(false)),settings['extras'])),child:const Text('استعادة'))),
+              for(final g in extras.goals.where((g)=>g.archived))ListTile(title:Text(g.name),trailing:Wrap(children:[
+                TextButton(onPressed:busy?null:()=>mutate(()=>store!.saveExtras(extras.withGoal(g.archive(false)),settings['extras'])),child:const Text('استعادة')),
+                TextButton(style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.error),
+                  onPressed:busy?null:()=>deleteGoal(g),child:const Text('حذف نهائي')),
+              ])),
             ]),
             const Text('حجز الادخار لا ينقل المال فعلياً؛ لا تكرر نفس المبلغ في الحجز القديم.'),
             Simulator(available:plan.available,balance:balance),
@@ -885,11 +920,11 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog>{
       },child:const Text('متابعة'))]);
 }
 
-String auditEntity(Object? key)=>switch(key){'wallets'=>'المحافظ','entries'=>'الحركات','commitments'=>'الالتزامات','payments'=>'الدفعات','settings'=>'الإعدادات والأهداف',_=>'سجل'};
+String auditEntity(Object? key)=>switch(key){'wallets'=>'المحافظ','entries'=>'الحركات','commitments'=>'الالتزامات','payments'=>'الدفعات','settings'=>'الإعدادات والأهداف','goals'=>'أهداف الادخار',_=>'سجل'};
 String auditAction(Object? key)=>switch(key){'INSERT'=>'إضافة','UPDATE'=>'تعديل','DELETE'=>'حذف',_=>'حدث'};
 String auditDetails(String raw){
   final map=jsonDecode(raw) as Map;
-  const labels={'id':'الرقم','name':'الاسم','kind':'النوع','amount':'المبلغ','wallet':'المحفظة','destination':'الوجهة','description':'الوصف','day':'التاريخ','deleted':'محذوف','category':'التصنيف','purpose':'الغرض','fee':'العمولة','due':'الموعد','repeat':'التكرار','archived':'مؤرشف','entry':'الحركة','commitment':'الالتزام','period':'الفترة','key':'المفتاح'};
+  const labels={'id':'الرقم','name':'الاسم','kind':'النوع','amount':'المبلغ','wallet':'المحفظة','destination':'الوجهة','description':'الوصف','day':'التاريخ','deleted':'محذوف','category':'التصنيف','purpose':'الغرض','fee':'العمولة','due':'الموعد','repeat':'التكرار','archived':'مؤرشف','entry':'الحركة','commitment':'الالتزام','period':'الفترة','key':'المفتاح','target':'المستهدف','moves':'سجل الحجز والسحب'};
   const values={'income':'إيداع','expense':'صرف','transfer':'تحويل','normal':'عادي','opening':'افتتاحي','adjustment':'تسوية','payable':'دين عليّ','receivable':'دين إليّ','fee':'مستحق','subscription':'اشتراك','none':'بلا تكرار','monthly':'شهري','yearly':'سنوي'};
   return map.entries.map((e)=>'${labels[e.key]??e.key}: ${values[e.value]??e.value??"—"}').join('\n');
 }

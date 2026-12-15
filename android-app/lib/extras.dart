@@ -51,6 +51,11 @@ class ExtraState {
   }
   int get reserved=>goals.fold<int>(0,(n,g)=>n+g.saved);
   ExtraState withGoal(SavingGoal g)=>ExtraState(goals:[...goals.where((x)=>x.id!=g.id),g],budgets:budgets,assets:assets,templates:templates);
+  ExtraState withoutGoal(String id){
+    final g=goals.singleWhere((g)=>g.id==id);
+    if(g.saved!=0)throw StateError('Release saving reserve first');
+    return ExtraState(goals:goals.where((g)=>g.id!=id).toList(),budgets:budgets,assets:assets,templates:templates);
+  }
   ExtraState withBudget(String name,int limit){
     final map=Map<String,int>.of(budgets);
     if(limit==0){map.remove(name);}else{map[name]=limit;}

@@ -9,6 +9,7 @@ import 'package:masarefi/platform.dart';
 import 'package:masarefi/safety.dart';
 import 'package:masarefi/foreign.dart';
 import 'package:masarefi/planning.dart';
+import 'package:masarefi/extras.dart';
 
 void main(){
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +81,42 @@ void main(){
       expect(balances(await reopened.entries(),[wallet])[wallet],before);
       expect(ForeignBook.decode((await reopened.settings())['fxBook']).wallets.single.balance,0);
       expect((await reopened.audit()).length,greaterThan(2));
+      expect(await reopened.checkLedger(),isEmpty);
+      // Removing a debt must not delete, restore or duplicate any cash entry.
+      final balanceBeforeDelete=balances(await reopened.entries(),[wallet])[wallet];
+      final history=(await reopened.payments()).single;
+      await reopened.deleteCommitment(debt.id!);
+      expect(await reopened.commitments(),isEmpty);
+      expect(await reopened.payments(),isEmpty);
+      expect(balances(await reopened.entries(),[wallet])[wallet],balanceBeforeDelete);
+      expect((await reopened.settings()).containsKey('historicPayment:${history.entry}'),true);
+      await expectLater(reopened.setDeleted(history.entry,true),throwsStateError);
+      await reopened.addCommitment(Commitment(kind:CommitmentKind.subscription,name:'اشتراك اختبار',amount:500,due:baghdadToday(),repeat:Repeat.monthly));
+      final sub=(await reopened.commitments()).single;
+      await reopened.setCommitmentState(sub.id!,'stopped');
+      expect((await reopened.commitments()).single.archived,true);
+      expect((await reopened.settings())['stoppedCommitment:${sub.id}'],'on');
+      await reopened.setCommitmentState(sub.id!,'archived');
+      expect((await reopened.settings()).containsKey('stoppedCommitment:${sub.id}'),false);
+      await reopened.setCommitmentState(sub.id!,'active');
+      expect((await reopened.commitments()).single.archived,false);
+      await reopened.pay(sub.id!,baghdadToday(),500,wallet,baghdadToday());
+      final paidBalance=balances(await reopened.entries(),[wallet])[wallet];
+      await reopened.deleteCommitment(sub.id!);
+      expect(await reopened.commitments(),isEmpty);
+      expect(balances(await reopened.entries(),[wallet])[wallet],paidBalance);
+      final goal=SavingGoal('test-goal','هدف اختبار',1000,null,[]);
+      final state=ExtraState(goals:[goal]);
+      await reopened.saveExtras(state,null);
+      final held=state.withGoal(goal.move(100,baghdadToday()));
+      await reopened.saveExtras(held,state.encode());
+      await expectLater(reopened.deleteSavingGoal(goal.id,held.encode()),throwsStateError);
+      await reopened.saveExtras(state,held.encode());
+      await reopened.deleteSavingGoal(goal.id,state.encode());
+      expect(ExtraState.decode((await reopened.settings())['extras']).goals,isEmpty);
+      final deletedSnapshot=await reopened.exportBackup();
+      await reopened.restoreBackup(deletedSnapshot);
+      expect(await reopened.exportBackup(),deletedSnapshot);
       expect(await reopened.checkLedger(),isEmpty);
     }finally{await reopened.db.close();}
   });

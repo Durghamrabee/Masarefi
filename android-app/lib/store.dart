@@ -199,8 +199,57 @@ class Store {
     await db.insert('settings',{'key':key,'value':value},conflictAlgorithm:ConflictAlgorithm.replace);
   }
   Future<void> addCommitment(Commitment c) async {await db.insert('commitments',c.toMap());}
-  Future<void> archiveCommitment(int id,bool archived) async {
-    await db.update('commitments',{'archived':archived?1:0},where:'id=?',whereArgs:[id]);
+  Future<void> setCommitmentState(int id,String state) async {
+    if(!['active','stopped','archived'].contains(state))throw ArgumentError('Invalid state');
+    await db.transaction((tx)async{
+      final rows=await tx.query('commitments',where:'id=?',whereArgs:[id]);
+      if(rows.length!=1)throw StateError('Missing commitment');
+      final c=Commitment.fromMap(rows.single);
+      if(state=='stopped'&&c.kind!=CommitmentKind.subscription)throw StateError('Only subscriptions can be stopped');
+      await tx.update('commitments',{'archived':state=='active'?0:1},where:'id=?',whereArgs:[id]);
+      final key='stoppedCommitment:$id';
+      if(state=='stopped'){
+        await tx.insert('settings',{'key':key,'value':'on'},conflictAlgorithm:ConflictAlgorithm.replace);
+      }else{
+        await tx.delete('settings',where:'key=?',whereArgs:[key]);
+      }
+    });
+  }
+  Future<void> archiveCommitment(int id,bool archived)=>setCommitmentState(id,archived?'archived':'active');
+  Future<void> deleteCommitment(int id)async{
+    await db.transaction((tx)async{
+      final rows=await tx.query('commitments',where:'id=?',whereArgs:[id]);
+      if(rows.length!=1)throw StateError('Missing commitment');
+      final c=Commitment.fromMap(rows.single);
+      final ps=(await payments(tx)).where((p)=>p.commitment==id);
+      for(final p in ps){
+        // Preserve the original cash entry (including its deletion status).
+        // Retain provenance separately so historical reporting does not change.
+        await tx.insert('settings',{'key':'historicPayment:${p.entry}','value':jsonEncode({
+          'entry':p.entry,'kind':c.kind.name,'name':c.name,'period':p.period,
+          'amount':p.amount,'deleted':p.deleted
+        })});
+      }
+      await tx.delete('payments',where:'commitment=?',whereArgs:[id]);
+      await tx.delete('settings',where:'key=?',whereArgs:['stoppedCommitment:$id']);
+      if(await tx.delete('commitments',where:'id=?',whereArgs:[id])!=1)throw StateError('Missing commitment');
+    });
+  }
+  Future<bool> historicPayment(DatabaseExecutor tx,int id)async=>
+    (await tx.query('settings',where:'key=?',whereArgs:['historicPayment:$id'])).isNotEmpty;
+  Future<void> deleteSavingGoal(String id,String? expected)async{
+    await db.transaction((tx)async{
+      final rows=await tx.query('settings',where:"key='extras'");
+      final raw=rows.isEmpty?null:rows.single['value'] as String;
+      if(raw!=expected)throw StateError('Settings changed');
+      final state=ExtraState.decode(raw);
+      final goal=state.goals.singleWhere((g)=>g.id==id);
+      if(goal.saved!=0)throw StateError('Release saving reserve first');
+      final next=state.withoutGoal(id);
+      await tx.insert('settings',{'key':'extras','value':next.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('audit',{'at':DateTime.now().toUtc().toIso8601String(),'entity':'goals','row_key':id,
+        'action':'DELETE','before_data':jsonEncode(goal.toJson()),'after_data':null});
+    });
   }
   Future<void> pay(int id,String expectedPeriod,int amount,int wallet,String day) async {
     await db.transaction((tx) async {
@@ -238,6 +287,7 @@ class Store {
   }
   Future<void> save(Entry e,{bool allowDuplicate=false}) async {
     await db.transaction((tx) async {
+      if(e.id!=null && await historicPayment(tx,e.id!))throw StateError('Historical payment is preserved');
       if(e.id!=null && await exchangeLinked(tx,e.id!))throw StateError('Exchange must be reversed together');
       if(e.id!=null && (await tx.query('payments',where:'entry=?',whereArgs:[e.id])).isNotEmpty){
         throw StateError('Linked payment must be reversed from commitments');
@@ -310,6 +360,23 @@ class Store {
       }
       final settingsRows=await tx.query('settings');
       final settingsMap={for(final row in settingsRows)row['key'] as String:row['value'] as String};
+      for(final item in settingsMap.entries.where((x)=>x.key.startsWith('stoppedCommitment:'))){
+        final id=int.tryParse(item.key.substring('stoppedCommitment:'.length));
+        final c=byId[id];
+        if(c==null||!c.archived||c.kind!=CommitmentKind.subscription||item.value!='on')throw const FormatException('Invalid stopped subscription');
+      }
+      for(final item in settingsMap.entries.where((x)=>x.key.startsWith('historicPayment:'))){
+        final h=jsonDecode(item.value) as Map;
+        final id=h['entry'] as int;
+        final entry=es[id];
+        final kind=CommitmentKind.values.byName(h['kind'] as String);
+        final outgoing=kind==CommitmentKind.payable||kind==CommitmentKind.subscription;
+        if(item.key!='historicPayment:$id'||entry==null||ps.any((p)=>p.entry==id)||
+           entry.kind!=(outgoing?EntryKind.expense:EntryKind.income)||entry.purpose!='normal'||
+           entry.amount!=h['amount']||entry.deleted!=h['deleted']||h['name'] is! String||
+           (h['name'] as String).trim().isEmpty||h['period'] is! String||
+           ((h['period'] as String).isNotEmpty&&!validDay(h['period'] as String)))throw const FormatException('Invalid historical payment');
+      }
       final foreign=ForeignBook.decode(settingsMap['fxBook']);
       for(final item in settingsMap.entries.where((x)=>x.key.startsWith('fxLink:'))){
         final link=jsonDecode(item.value) as Map;
@@ -411,6 +478,7 @@ class Store {
       final rows=await tx.query('entries',where:'id=?',whereArgs:[id]);
       if(rows.length!=1)throw StateError('Missing entry');
       final e=Entry.fromMap(rows.single);
+      if(await historicPayment(tx,id))throw StateError('Historical payment is preserved');
       if(await exchangeLinked(tx,id))throw StateError('Exchange must be reversed together');
       await requireActiveWallet(tx,e.wallet);
       if(e.destination!=null)await requireActiveWallet(tx,e.destination!);
