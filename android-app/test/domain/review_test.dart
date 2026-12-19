@@ -1,7 +1,6 @@
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/review.dart';
-import 'package:masarefi/finance.dart';
+import 'package:masarefi/domain/review.dart';
+import 'package:masarefi/domain/finance.dart';
 
 void main(){
   Entry entry(int id,int amount,{bool deleted=false})=>Entry(id:id,kind:EntryKind.expense,amount:amount,wallet:1,description:'اختبار',day:'2026-11-03',deleted:deleted);

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/main.dart';
+import 'package:masarefi/ui/dialogs/wallet_name.dart';
 
 void main(){
   Future<void> launch(WidgetTester tester,List<String?> results,{String? name,Set<String> existing=const {}})async{

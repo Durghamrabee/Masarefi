@@ -4,11 +4,6 @@
 /dist/
 /.flutter-plugins
 /.flutter-plugins-dependencies
-*.jks
-*.keystore
-*.p12
-*.pfx
-key.properties
-.env
-*backup*.json
-*import*.json
+/.metadata
+/.packages
+/coverage/

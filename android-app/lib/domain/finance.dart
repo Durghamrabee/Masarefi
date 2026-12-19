@@ -1,5 +1,9 @@
 enum EntryKind { income, expense, transfer }
 
+String kindLabel(EntryKind k) => switch(k) {
+  EntryKind.income => 'إيداع', EntryKind.expense => 'صرف', EntryKind.transfer => 'تحويل'
+};
+
 class Entry {
   final int? id;
   final EntryKind kind;

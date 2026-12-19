@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/finance.dart';
+import 'package:masarefi/domain/finance.dart';
 
 Entry e(EntryKind kind,int amount,{int wallet=1,int? destination,bool deleted=false,String day='2026-12-15'}) =>
   Entry(kind:kind,amount:amount,wallet:wallet,destination:destination,description:'test',day:day,deleted:deleted);

@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
-import 'finance.dart';
-import 'planning.dart';
+
+import 'package:masarefi/domain/finance.dart';
+import 'package:masarefi/domain/planning.dart';
 
 IconData commitmentIcon(CommitmentKind kind)=>switch(kind){
   CommitmentKind.subscription=>Icons.subscriptions_outlined,

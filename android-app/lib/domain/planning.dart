@@ -1,4 +1,3 @@
-
 import 'finance.dart';
 
 enum CommitmentKind { payable, receivable, fee, subscription }

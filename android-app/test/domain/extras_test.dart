@@ -1,7 +1,6 @@
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/finance.dart';
-import 'package:masarefi/extras.dart';
+import 'package:masarefi/domain/finance.dart';
+import 'package:masarefi/domain/extras.dart';
 
 void main(){
   test('opening and adjustment change cash but not period income',(){

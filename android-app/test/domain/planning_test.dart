@@ -1,6 +1,5 @@
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/planning.dart';
+import 'package:masarefi/domain/planning.dart';
 
 void main(){
   final subscription=Commitment(id:1,kind:CommitmentKind.subscription,name:'Internet',amount:100,

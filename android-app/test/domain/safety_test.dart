@@ -1,9 +1,8 @@
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:masarefi/finance.dart';
-import 'package:masarefi/planning.dart';
-import 'package:masarefi/safety.dart';
-import 'package:masarefi/extras.dart';
+import 'package:masarefi/domain/finance.dart';
+import 'package:masarefi/domain/planning.dart';
+import 'package:masarefi/domain/safety.dart';
+import 'package:masarefi/domain/extras.dart';
 
 void main(){
   Entry expense({int? id,bool deleted=false})=>Entry(id:id,kind:EntryKind.expense,amount:100,wallet:1,description:'Food',day:'2026-12-15',deleted:deleted);

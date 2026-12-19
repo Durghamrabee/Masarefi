@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
-import 'foreign.dart';
-import 'finance.dart';
+
+import 'package:masarefi/domain/finance.dart';
+import 'package:masarefi/domain/foreign.dart';
 
 class ForeignEditor extends StatefulWidget{
   final ForeignWallet? wallet;

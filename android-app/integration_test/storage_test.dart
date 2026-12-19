@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_sqlcipher/sqflite.dart';
-import 'package:masarefi/store.dart';
-import 'package:masarefi/finance.dart';
-import 'package:masarefi/platform.dart';
-import 'package:masarefi/safety.dart';
-import 'package:masarefi/foreign.dart';
-import 'package:masarefi/planning.dart';
-import 'package:masarefi/extras.dart';
+import 'package:masarefi/storage/store.dart';
+import 'package:masarefi/domain/finance.dart';
+import 'package:masarefi/platform/native_tools.dart';
+import 'package:masarefi/domain/safety.dart';
+import 'package:masarefi/domain/foreign.dart';
+import 'package:masarefi/domain/planning.dart';
+import 'package:masarefi/domain/extras.dart';
 
 void main(){
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

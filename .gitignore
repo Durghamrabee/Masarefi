@@ -17,3 +17,23 @@ __pycache__/
 .venv/
 node_modules/
 .DS_Store
+
+# Android build products, private signing files and personal exports
+*.apk
+*.aab
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+local.properties
+*.db-*
+*.migrating
+*[Bb]ackup*.json
+*[Ii]mport*.json
+*[Cc]utover*.json
+[Mm]asarefi*encrypted*.json
+[Mm]asarefi-????-??*.xlsx
+[Mm]asarefi-????-??*.pdf
+.idea/
+*.iml

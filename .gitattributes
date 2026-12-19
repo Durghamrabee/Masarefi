@@ -1,5 +1,5 @@
 # Preserve the exact bytes of released files on all platforms.
-archive/** -text
+archive/** -text linguist-vendored
 apps-script/Code.gs -text
 *.gs linguist-language=JavaScript
 *.md text eol=lf
@@ -7,3 +7,8 @@ apps-script/Code.gs -text
 *.pdf binary
 *.pyz binary
 *.zip binary
+*.sh text eol=lf
+*.dart text eol=lf
+*.kt text eol=lf
+*.lean text eol=lf
+*.yml text eol=lf

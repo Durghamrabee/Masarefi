@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
-import 'finance.dart';
-import 'extras.dart';
+
+import 'package:masarefi/domain/extras.dart';
+import 'package:masarefi/domain/finance.dart';
 
 class GoalEditor extends StatefulWidget{
   final SavingGoal? old;
