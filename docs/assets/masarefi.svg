@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>مصاريفي</title>
+  <!-- Same paths as android-app/native/res/drawable/masarefi_icon.xml. -->
+  <path fill="#08473B" d="M22,0H86Q108,0 108,22V86Q108,108 86,108H22Q0,108 0,86V22Q0,0 22,0Z"/>
+  <path fill="#F5EEDF" d="M26,35Q26,30 32,29L69,21Q76,20 78,28L79,35Z"/>
+  <path fill="#F5EEDF" d="M26,38H78Q84,38 84,45V71Q84,78 77,78H32Q24,78 24,70V46Q24,40 26,38Z"/>
+  <path fill="#08473B" d="M68,51H88V65H68Q61,65 61,58Q61,51 68,51Z"/>
+  <path fill="#E9BE6B" d="M70,54A4,4 0,1 0,70 62A4,4 0,1 0,70 54Z"/>
+</svg>

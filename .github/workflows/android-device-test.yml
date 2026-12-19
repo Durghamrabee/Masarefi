@@ -1,10 +1,9 @@
 name: Masarefi Android device tests
 on:
   push:
-    branches: [android-app]
-    paths:
-      - 'android-app/**'
-      - '.github/workflows/android-device-test.yml'
+    branches: [main, android-app]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

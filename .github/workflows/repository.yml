@@ -1,0 +1,35 @@
+name: Repository checks
+on:
+  push:
+    branches: [main, android-app]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check documentation, release references and archive integrity
+        run: python3 tools/check_repo.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run offline simulations and rebuild archived packages
+        run: |
+          python3 tools/check.py
+          python3 tools/rebuild.py
+      - name: Exercise archived demos in Chrome
+        run: |
+          python3 -m pip install playwright==1.62.0
+          export CHROMIUM="$(command -v google-chrome)"
+          test -x "$CHROMIUM"
+          python3 tools/check.py --ui

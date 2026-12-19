@@ -1,4 +1,6 @@
-# Verification · الاختبارات والتجارب
+# Telegram archive verification · فحوص أرشيف البوت
+
+[Android tests · اختبارات تطبيق أندرويد](../android-app/docs/TESTING.md)
 
 [Home](../README.md) · [سجل التعديلات](../CHANGELOG.md) · [Run log / سجل التشغيل](verification.txt) · [Checksums / البصمات](../SHA256SUMS)
 

@@ -2,9 +2,46 @@
 
 [Home](README.md) · [العربية](README.ar.md) · [Files / الملفات](docs/FILES.md) · [Tests / التجارب](docs/TESTS.md)
 
+<a id="android"></a>
+
+## Android · تطبيق أندرويد
+
+**2026-12-19** · [Current source](android-app/) · [دليل التطبيق](README.ar.md) · [Detailed notes](android-app/docs/HISTORY.ar.md)
+
+Reorganized the Flutter sources, tests and guides on top of build 20. The package ID, database schema and app version are unchanged. The table links to the original source snapshots of 15 December 2026. Multiple commits can share a build number.
+
+<div dir="rtl">
+
+جمع هذا الترتيب مصدر التطبيق وأدلة البوت في الفرع الرئيسي. لم يتغيّر رقم البناء أو مخطط قاعدة البيانات. اختر رقم النسخة لقراءة تفاصيلها أو رابط المصدر لعرض آخر مراجعة أصلية لكل بناء بتاريخ 15 كانون الأول 2026. الروابط تعرض الكود، ولا تعني نشر حزمة تثبيت موقعة.
+
+</div>
+
+| Android | التغيير الرئيسي | Source |
+|:---|---:|:---|
+| [`1.0.0-rc.6+20`](android-app/docs/HISTORY.ar.md#build-20) | فحص الاستعادة واسترجاع التحويلات وإظهار العمولة في التقويم | [`027d0d2`](https://github.com/Durghamrabee/Masarefi/tree/027d0d2e47b34869b50cea7008ff6e69dcca4cc1/android-app) |
+| [`1.0.0-rc.5+19`](android-app/docs/HISTORY.ar.md#build-19) | إصلاح نافذة اسم المحفظة واختبارات الحفظ والإغلاق | [`b3c49dc`](https://github.com/Durghamrabee/Masarefi/tree/b3c49dceda6f518d2350fa415712cdc154e862d8/android-app) |
+| [`1.0.0-rc.4+18`](android-app/docs/HISTORY.ar.md#build-18) | إضافة ملخص المصروفات حسب التصنيف إلى PDF | [`ada8873`](https://github.com/Durghamrabee/Masarefi/tree/ada887331781edf5c7e19d52f8d3a3abfa17198a/android-app) |
+| [`1.0.0-rc.3+17`](android-app/docs/HISTORY.ar.md#build-17) | إعادة تصميم التقرير العربي للطباعة على A4 مع ترقيم الصفحات | [`98d6cf9`](https://github.com/Durghamrabee/Masarefi/tree/98d6cf97880249fd6c5ee1822557b7e907fde7d1/android-app) |
+| [`1.0.0-rc.2+16`](android-app/docs/HISTORY.ar.md#build-16) | فصل أقسام التخطيط وإعداد لقطات الشاشة وتجهيز مسار التوقيع | [`9da0fae`](https://github.com/Durghamrabee/Masarefi/tree/9da0fae5be13745e0377bed7474db4b0d98bf2d2/android-app) |
+| [`1.0.0-rc.1+15`](android-app/docs/HISTORY.ar.md#build-15) | أيقونة التطبيق، والتحقق من شهادة التوقيع واختبارات الاستعادة | [`49b9623`](https://github.com/Durghamrabee/Masarefi/tree/49b96239b5107deac2e300d8d63a48a94ce1fd63/android-app) |
+| [`0.13.0+14`](android-app/docs/HISTORY.ar.md#build-14) | تخصيص التصنيفات وإضافة نموذج القواعد المالية في Lean | [`0541776`](https://github.com/Durghamrabee/Masarefi/tree/05417765c78a1ef8ac777b2b431a5c3a2330b7f6/android-app) |
+| [`0.12.0+13`](android-app/docs/HISTORY.ar.md#build-13) | البحث العربي والمفضلة وترتيب الرئيسية والمراجعة الشهرية | [`3ec0c38`](https://github.com/Durghamrabee/Masarefi/tree/3ec0c38009407f1e3b57a960b7a8fdf4d72bd577/android-app) |
+| [`0.11.1+12`](android-app/docs/HISTORY.ar.md#build-12) | فصل الإيقاف والأرشفة والحذف مع حفظ أثر الدفعات | [`fbb0293`](https://github.com/Durghamrabee/Masarefi/tree/fbb0293b90b42cd53e43e6c0897ffd3cfa7a76f6/android-app) |
+| [`0.11.0+11`](android-app/docs/HISTORY.ar.md#build-11) | سجل التدقيق وفحص التكرار وصرف العملات وإلغاء طرفي العملية | [`0bbeb14`](https://github.com/Durghamrabee/Masarefi/tree/0bbeb140b6124fd13f8e8ccc91ade72fe59cfe19/android-app) |
+| [`0.10.0+10`](android-app/docs/HISTORY.ar.md#build-10) | نسخ تلقائي مشفر وتنبيهات الاستحقاق واختبار الترحيل | [`6844ba2`](https://github.com/Durghamrabee/Masarefi/tree/6844ba2c7e814c359d2ce2061d45db7652f9364b/android-app) |
+| [`0.9.0+9`](android-app/docs/HISTORY.ar.md#build-9) | محافظ العملات الأجنبية ونقل الأرصدة من V5 | [`95ace1f`](https://github.com/Durghamrabee/Masarefi/tree/95ace1f8c29b4c3da5feb4853f25c6261aa57d02/android-app) |
+| [`0.8.0+8`](android-app/docs/HISTORY.ar.md#build-8) | واجهة عربية وتشفير السجل وإدخال سريع من أداة الشاشة | [`df9e7fc`](https://github.com/Durghamrabee/Masarefi/tree/df9e7fc9965307f10c8ae0c9f9575786d284bbd6/android-app) |
+| [`0.7.0+7`](android-app/docs/HISTORY.ar.md#build-7) | نسخة احتياطية مشفرة وقفل الجهاز وتخصيص المظهر | [`0630df8`](https://github.com/Durghamrabee/Masarefi/tree/0630df87b1c1765bc0dfd1acccc0bb47efaf59fe/android-app) |
+| [`0.6.0+6`](android-app/docs/HISTORY.ar.md#build-6) | القوالب والمرفقات والأصول والأقساط وتصدير PDF وExcel | [`a2bbd0b`](https://github.com/Durghamrabee/Masarefi/tree/a2bbd0b72800c68fd1162739e582c07e20338db6/android-app) |
+| [`0.5.0+5`](android-app/docs/HISTORY.ar.md#build-5) | الأهداف والميزانيات والافتتاح والتسويات وعمولات التحويل | [`5e55193`](https://github.com/Durghamrabee/Masarefi/tree/5e55193290377c8c1701d7c0ef72fe450f2faf4e/android-app) |
+| [`0.4.0+4`](android-app/docs/HISTORY.ar.md#build-4) | التقويم وتوزيع الدخل وتحليل المشاريع والتنبيهات | [`29514d2`](https://github.com/Durghamrabee/Masarefi/tree/29514d22818d1119391583ed05f3c5dafe318dbd/android-app) |
+| [`0.3.0+3`](android-app/docs/HISTORY.ar.md#build-3) | قفل الجهاز ونسخ JSON والتحقق من رصيد التحويل | [`33b4f4a`](https://github.com/Durghamrabee/Masarefi/tree/33b4f4a7bea4607ec1aa3c88adfe2743688451be/android-app) |
+| [`0.2.0+2`](android-app/docs/HISTORY.ar.md#build-2) | الالتزامات والدفعات والاشتراكات وخطة الثلاثين يوماً | [`99e4712`](https://github.com/Durghamrabee/Masarefi/tree/99e4712ddd54cefdc584c4f763a1ba26b2955423/android-app) |
+| [`0.1.0+1`](android-app/docs/HISTORY.ar.md#build-1) | بداية تطبيق Flutter المستقل وسجل المحافظ وبناء Android | [`d118f58`](https://github.com/Durghamrabee/Masarefi/tree/d118f58500fe9810467b8d3b20f85269fe48c2cb/android-app) |
+
 <a id="downloads"></a>
 
-## Download by version · تنزيل كل نسخة
+## Telegram downloads · تنزيل إصدارات البوت
 
 **[V5 package · حزمة V5](https://github.com/Durghamrabee/Masarefi/raw/refs/heads/main/archive/Masarefi-5.zip)** &nbsp; · &nbsp; [Full archive · الأرشيف الكامل](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip)
 

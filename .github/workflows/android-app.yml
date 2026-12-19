@@ -1,7 +1,9 @@
 name: Masarefi Android
 on:
   push:
-    branches: [android-app]
+    branches: [main, android-app]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

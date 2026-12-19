@@ -1,56 +1,51 @@
 <p align="center">
-  <img src="archive/generated_images/exec-1d676e33-29e3-4c2f-8fb0-0619756e322e.png" width="76" alt="">
+  <img src="docs/assets/masarefi.svg" width="82" alt="مصاريفي">
 </p>
-<h1 align="center">Masarefi · مصاريفي</h1>
-<p align="center" dir="rtl">سجّل مصاريفك ودخلك على تليغرام، واعرف شكد تگدر تصرف خلال الـ30 يوم الجاية.</p>
-<p align="center">Track income and expenses in Telegram and plan the next 30 days.</p>
+<h1 align="center">مصاريفي · Masarefi</h1>
+<p align="center" dir="rtl">تطبيق أندرويد عربي لتسجيل الدخل والمصروفات ومتابعة المحافظ والالتزامات بالدينار العراقي.</p>
+<p align="center">An offline Android ledger with an Arabic interface, wallet transfers and monthly reports.</p>
 <p align="center">
-  <strong><a href="README.ar.md">العربية</a></strong> &nbsp; · &nbsp;
-  <strong><a href="docs/USAGE.en.md">English guide</a></strong> &nbsp; · &nbsp;
-  <strong><a href="https://github.com/Durghamrabee/Masarefi/raw/refs/heads/main/archive/Masarefi-5.zip">V5 ZIP ↓</a></strong> &nbsp; · &nbsp;
-  <a href="CHANGELOG.md#downloads">All versions · كل النسخ</a>
+  <strong><a href="README.ar.md">دليل الاستخدام</a></strong> ·
+  <strong><a href="android-app/README.md">Build Android</a></strong> ·
+  <a href="CHANGELOG.md#android">سجل الإصدارات</a> ·
+  <a href="apps-script/README.md">Telegram V5</a>
 </p>
 
-## V5 · ابدأ من هنا
+## Android
 
-| Start here | V5 | شنو تحتاج؟ |
-|:---|:---:|---:|
-| Try the interface offline | [HTML](archive/Masarefi-5-demo.html) | جرّب الواجهة بدون ربط |
-| Pair a new bot | [English](docs/USAGE.en.md#pair) · [عربي](docs/USAGE.ar.md#pair) | اربط البوت لأول مرة |
-| Upgrade a paired project | [English](docs/USAGE.en.md#upgrade) · [عربي](docs/USAGE.ar.md#upgrade) | حدّث مشروعك الحالي |
-| Get the source | [Code.gs](apps-script/Code.gs) · [TXT](archive/Masarefi-5.txt) | افتح الكود |
-| Read the illustrated Arabic guide | [PDF](archive/Masarefi-5-Guide.pdf) | اقرأ الدليل المصوّر |
+**[1.0.0-rc.6+20](android-app/pubspec.yaml)** · Flutter · Kotlin · SQLCipher · [Source ZIP](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip)
 
-<p align="center">
-  <img src="archive/v5/home.png" width="30%" alt="Wallet overview · رصيد المحافظ">
-  <img src="archive/v5/doc-available.png" width="30%" alt="30-day plan · المتاح للصرف">
-  <img src="archive/v5/doc-calendar.png" width="30%" alt="Cash calendar · التقويم المالي">
-</p>
-<p align="center"><em>Sample data · بيانات تجريبية</em></p>
+<div dir="rtl">
 
-To try the demo, download the HTML file and open it in a browser. The live bot uses Google Apps Script and Google Sheets, with an Iraqi Arabic interface and Baghdad time. For a new installation, pair [Floosi Mobile](archive/Floosi-Mobile.txt) first, then install V5 in the same project.
+آخر نسخة في المصدر هي مرشح الإصدار السادس، رقم البناء 20. تشمل التحقق من الأرصدة عند استرجاع التحويل، وفحص النسخ الاحتياطية، وإظهار العمولات في التقويم. يعرض تقرير PDF ملخص الصرف حسب التصنيف.
 
-<p dir="rtl">للتجربة، نزّل ملف المعاينة وافتحه بالمتصفح. البوت يشتغل على Google Apps Script وGoogle Sheets بواجهة عراقية وتوقيت بغداد. إذا أول مرة تستخدمه، اربط <a href="archive/Floosi-Mobile.txt">فلوسي للهاتف</a> وبعدين ثبّت V5 بنفس المشروع.</p>
+**إذا كان التطبيق مثبتاً على هاتفك،** احتفظ بنسخة مشفرة خارج الهاتف قبل أي تحديث. حزمة المصدر تضم الكود، وملف Debug مخصص للاختبار. راجع [دليل التحديث والتوقيع](android-app/docs/RELEASE.ar.md) قبل تثبيت أي ملف فوق سجلك الحالي.
 
-## Everyday use · الاستخدام اليومي
+</div>
 
-| Telegram | English | بالعراقي |
-|:---|:---|---:|
-| `-5000` | Choose a reason for the expense | اختَر سبب الصرف |
-| `+150000 تصميم / متجر` | Record a project payment | سجّل دفعة من مشروع المتجر |
-| `-25000 تصميم / متجر` | Record a cost. Net income is 125,000 IQD | سجّل التكلفة. الصافي 125 ألف دينار |
-| مستحقاتي | Record a partial or full payment | سجّل قبض جزء من الأجر أو كلّه |
-| العمليات | Edit, delete or restore a record | عدّل حركة أو احذفها أو رجّعها |
+| ما الذي تريد فعله؟ | Where to start |
+|:---|:---|
+| [إضافة محفظة وتسجيل أول حركة](README.ar.md#start) | [Wallets and transactions](README.ar.md#start) |
+| [مراجعة الشهر وتصدير تقرير](README.ar.md#reports) | [PDF and Excel](README.ar.md#reports) |
+| [نسخ بيانات الهاتف واستعادتها](README.ar.md#backup) | [Backup and restore](README.ar.md#backup) |
+| [نقل الأرصدة من بوت V5](android-app/migration/README.md) | [V5 balance migration](android-app/migration/README.md) |
+| [بناء التطبيق وتشغيل الاختبارات](android-app/README.md) | [Build, test and locate the APK](android-app/README.md) |
+| [معرفة مكان كل جزء من الكود](android-app/docs/ARCHITECTURE.md) | [Code map and data flow](android-app/docs/ARCHITECTURE.md) |
 
-**Record each payment once.** Payment buttons update the wallet. Keep tokens, pairing links and personal spreadsheets private.
+### Development
 
-<p dir="rtl"><strong>سجّل الدفعة مرة وحدة.</strong> زر القبض أو التسديد يحدّث المحفظة. خلِّ التوكن وروابط الربط والجداول الشخصية عندك.</p>
+The [Android project](android-app/) runs independently of Telegram and Google Sheets. Its ledger stays on the device. A user-selected document provider can receive an encrypted backup. This is a one-way copy.
 
-## Archive · الأرشيف
+The current source is a **release candidate**. [Android builds](https://github.com/Durghamrabee/Masarefi/actions/workflows/android-app.yml) provide temporary debug artifacts. Check the revision and signing certificate before installing an update. [Release history](https://github.com/Durghamrabee/Masarefi/releases) is separate from CI artifacts.
 
-| English | بالعربي |
-|:---|---:|
-| [Ten stages from Floosi to V5](CHANGELOG.md#downloads) | [الإصدارات والتعديلات](CHANGELOG.md#downloads) |
-| [143 original files by version](docs/FILES.md) | [فهرس الملفات حسب الإصدار](docs/FILES.md) |
-| [Test results](docs/TESTS.md) · [Rebuild steps](docs/TESTS.md#rebuild) | [نتائج التجارب](docs/TESTS.md) · [إعادة البناء](docs/TESTS.md#rebuild) |
-| [Download the full repository](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip) | [المستودع الكامل مع الأدلة والاختبارات](https://github.com/Durghamrabee/Masarefi/archive/refs/heads/main.zip) |
+[Verification guide](android-app/docs/TESTING.md) · [All workflows](https://github.com/Durghamrabee/Masarefi/actions) · [Project documentation](docs/README.md)
+
+## Telegram and earlier versions · البوت والأرشيف
+
+<div dir="rtl">
+
+ما زالت ملفات البوت وأدلته متاحة بمساراتها الأصلية. يمكن تجربة واجهة V5 في المتصفح ببيانات تجريبية. صور ذلك الإصدار تخص البوت.
+
+</div>
+
+[Telegram V5](apps-script/README.md) · [دليل البوت](apps-script/README.ar.md) · [V5 ZIP](https://github.com/Durghamrabee/Masarefi/raw/refs/heads/main/archive/Masarefi-5.zip) · [Ten archived versions](CHANGELOG.md#downloads) · [File index](docs/FILES.md) · [Archive checks](docs/TESTS.md)
